@@ -1,0 +1,518 @@
+// Sunpatch Hollow — all drawing: sky, field, crops at every stage,
+// farmer with swinging tool, animals, HUD, inventory and shop panels.
+import { CROPS, ANIMALS, UPGRADES, GOAL_COINS } from './config.js';
+import { COLS, seasonOf, dayOfSeason, weatherOf, eventOf, cropById, sellPrice } from './world.js';
+
+export const W = 1280, H = 720;
+const FIELD = { x: 56, y: 238, pw: 94, ph: 66, gap: 8 };
+export function plotRect(plot) {
+  return {
+    x: FIELD.x + plot.col * (FIELD.pw + FIELD.gap),
+    y: FIELD.y + plot.row * (FIELD.ph + FIELD.gap),
+    w: FIELD.pw, h: FIELD.ph,
+  };
+}
+export function plotAt(farm, mx, my) {
+  return farm.plots.find((p) => {
+    const r = plotRect(p);
+    return mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;
+  }) || null;
+}
+// Clickable UI rectangles, shared with input.js.
+export function buttons(farm) {
+  const list = [
+    { id: 'shop', x: 1032, y: 18, w: 104, h: 48, label: 'Shop (B)' },
+    { id: 'sleep', x: 1148, y: 18, w: 112, h: 48, label: 'Sleep (N)' },
+    { id: 'sell', x: 884, y: 634, w: 140, h: 56, label: 'Sell harvest' },
+  ];
+  CROPS.forEach((c, i) => list.push({
+    id: 'seed' + i, x: 56 + i * 142, y: 622, w: 132, h: 82,
+  }));
+  if (farm.panel === 'shop') {
+    CROPS.forEach((c, i) => list.push({ id: 'buySeed' + i, x: 742, y: 168 + i * 52, w: 96, h: 42 }));
+    ANIMALS.forEach((a, i) => list.push({ id: 'buyAnimal' + i, x: 742, y: 392 + i * 52, w: 96, h: 42 }));
+    UPGRADES.forEach((u, i) => list.push({ id: 'buyUpgrade' + i, x: 742, y: 512 + i * 40, w: 96, h: 34 }));
+    list.push({ id: 'closeShop', x: 800, y: 104, w: 44, h: 40 });
+  }
+  if (farm.summary) list.push({ id: 'closeSummary', x: 490, y: 470, w: 300, h: 54 });
+  return list;
+}
+
+function rr(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+function panel(ctx, x, y, w, h, fill) {
+  ctx.fillStyle = 'rgba(62,39,20,0.28)';
+  rr(ctx, x + 4, y + 5, w, h, 16); ctx.fill();
+  ctx.fillStyle = fill || '#fff6df';
+  rr(ctx, x, y, w, h, 16); ctx.fill();
+  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 3; ctx.stroke();
+}
+function text(ctx, s, x, y, size, colour, align, weight) {
+  ctx.fillStyle = colour || '#3d2a16';
+  ctx.font = (weight || '700') + ' ' + size + 'px "Trebuchet MS", Verdana, sans-serif';
+  ctx.textAlign = align || 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(s, x, y);
+}
+
+function drawSky(ctx, farm) {
+  const season = seasonOf(farm.day);
+  const sky = { Spring: ['#aee3ff', '#e8f9d8'], Summer: ['#7ecbf2', '#fff3c4'],
+                Autumn: ['#f7c98b', '#ffe9c9'], Winter: ['#c9d9ea', '#f4f8ff'] }[season];
+  const g = ctx.createLinearGradient(0, 0, 0, 300);
+  g.addColorStop(0, sky[0]); g.addColorStop(1, sky[1]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // sun + clouds
+  ctx.fillStyle = '#ffd94d';
+  ctx.beginPath(); ctx.arc(1180, 118, 40, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,217,77,0.35)';
+  ctx.beginPath(); ctx.arc(1180, 118, 58, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  for (const [cx, cy, s] of [[220, 122, 1], [560, 104, 0.8], [880, 132, 0.7]]) {
+    const drift = ((farm.time * 6 + cx) % 1400) - 60;
+    for (const [dx, dy, r] of [[0, 0, 30], [34, 6, 24], [-34, 8, 22]]) {
+      ctx.beginPath(); ctx.arc(drift + dx * s, cy + dy * s, r * s, 0, 7); ctx.fill();
+    }
+  }
+  // rolling hills + meadow
+  ctx.fillStyle = season === 'Winter' ? '#e8f0e4' : '#8fce62';
+  ctx.beginPath(); ctx.ellipse(240, 300, 520, 120, 0, Math.PI, 7); ctx.fill();
+  ctx.fillStyle = season === 'Autumn' ? '#a8b84e' : '#79bd4e';
+  ctx.beginPath(); ctx.ellipse(1020, 310, 560, 130, 0, Math.PI, 7); ctx.fill();
+  ctx.fillStyle = season === 'Winter' ? '#dfead8' : '#6db344';
+  ctx.fillRect(0, 300, W, H - 300);
+  // dirt path
+  ctx.fillStyle = '#d9b078';
+  ctx.beginPath();
+  ctx.moveTo(880, 720); ctx.lineTo(960, 300); ctx.lineTo(1030, 300); ctx.lineTo(1120, 720);
+  ctx.closePath(); ctx.fill();
+  if (weatherOf(farm.day) === 'Rain') {
+    ctx.strokeStyle = 'rgba(90,150,220,0.55)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 90; i++) {
+      const x = (i * 173 + farm.time * 420) % W;
+      const y = (i * 97 + farm.time * 640) % H;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 5, y + 16); ctx.stroke();
+    }
+  }
+}
+
+function drawBarnAndTrees(ctx, farm) {
+  // barn
+  ctx.fillStyle = '#b84a39'; ctx.fillRect(1052, 168, 176, 118);
+  ctx.fillStyle = '#8a3226';
+  ctx.beginPath(); ctx.moveTo(1036, 172); ctx.lineTo(1140, 104); ctx.lineTo(1244, 172); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff6df'; ctx.fillRect(1106, 216, 68, 70);
+  ctx.strokeStyle = '#8a3226'; ctx.lineWidth = 5;
+  ctx.strokeRect(1106, 216, 68, 70);
+  ctx.beginPath(); ctx.moveTo(1106, 216); ctx.lineTo(1174, 286);
+  ctx.moveTo(1174, 216); ctx.lineTo(1106, 286); ctx.stroke();
+  ctx.fillStyle = '#ffe9a8'; ctx.fillRect(1122, 138, 36, 30);
+  ctx.strokeRect(1122, 138, 36, 30);
+  text(ctx, 'SUNPATCH', 1140, 196, 17, '#fff6df', 'center', '900');
+  // trees
+  for (const [tx, ty, s] of [[36, 196, 1], [884, 210, 0.85], [986, 188, 0.7]]) {
+    ctx.fillStyle = '#7a4a26'; ctx.fillRect(tx - 7 * s, ty, 14 * s, 52 * s);
+    const leaf = seasonOf(farm.day) === 'Autumn' ? '#e08a2e' : '#3f8f3a';
+    ctx.fillStyle = leaf;
+    for (const [dx, dy, r] of [[0, -34, 40], [-30, -8, 30], [30, -8, 30]]) {
+      ctx.beginPath(); ctx.arc(tx + dx * s, ty + dy * s, r * s, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = '#e23b2e';
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      ctx.arc(tx + Math.sin(i * 2.4) * 34 * s, ty - 18 * s + Math.cos(i * 1.7) * 24 * s, 5 * s, 0, 7);
+      ctx.fill();
+    }
+  }
+}
+
+function drawCrop(ctx, plot, r, farm) {
+  const crop = cropById(plot.crop);
+  const cx = r.x + r.w / 2, base = r.y + r.h - 10;
+  const stage = plot.age >= crop.days ? 3 : plot.age === 0 ? 0 : plot.age < crop.days / 2 ? 1 : 2;
+  const bob = Math.sin(farm.time * 2 + plot.col + plot.row * 2) * 1.5;
+  if (stage === 0) { // seeds in the soil
+    ctx.fillStyle = '#e8d9a8';
+    for (const dx of [-22, 0, 22]) {
+      ctx.beginPath(); ctx.ellipse(cx + dx, base - 6, 6, 4, 0.4, 0, 7); ctx.fill();
+    }
+    return;
+  }
+  const hgt = [0, 22, 38, 48][stage];
+  for (const dx of [-24, 0, 24]) {
+    const x = cx + dx, top = base - hgt + bob;
+    ctx.strokeStyle = crop.leaf; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(x, base); ctx.lineTo(x, top); ctx.stroke();
+    ctx.fillStyle = crop.leaf;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(x + s * 11, top + 12, 13, 6, s * -0.6, 0, 7); ctx.fill();
+    }
+    if (stage === 3) {
+      if (crop.id === 'sunflower') {
+        ctx.fillStyle = crop.fruit;
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.ellipse(x + Math.cos(a) * 13, top - 6 + Math.sin(a) * 13, 8, 5, a, 0, 7); ctx.fill();
+        }
+        ctx.fillStyle = crop.accent;
+        ctx.beginPath(); ctx.arc(x, top - 6, 10, 0, 7); ctx.fill();
+      } else if (crop.id === 'pumpkin') {
+        ctx.fillStyle = crop.fruit;
+        ctx.beginPath(); ctx.ellipse(x, base - 12, 19, 15, 0, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#c65f0e'; ctx.lineWidth = 2;
+        for (const k of [-9, 0, 9]) {
+          ctx.beginPath(); ctx.ellipse(x + k, base - 12, 7, 14, 0, 0, 7); ctx.stroke();
+        }
+      } else if (crop.id === 'tomato') {
+        ctx.fillStyle = crop.fruit;
+        for (const [fx, fy] of [[-11, -4], [10, 4], [0, -16]]) {
+          ctx.beginPath(); ctx.arc(x + fx, top + fy + 8, 9, 0, 7); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.5)';
+          ctx.beginPath(); ctx.arc(x + fx - 3, top + fy + 5, 3, 0, 7); ctx.fill();
+          ctx.fillStyle = crop.fruit;
+        }
+      } else { // turnip tops with white roots peeking
+        ctx.fillStyle = crop.fruit;
+        ctx.beginPath(); ctx.ellipse(x, base - 8, 13, 11, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = crop.accent;
+        ctx.beginPath(); ctx.ellipse(x, base - 15, 12, 6, 0, Math.PI, 7); ctx.fill();
+      }
+    } else if (stage === 2) {
+      ctx.fillStyle = crop.accent;
+      ctx.beginPath(); ctx.arc(x, top - 2, 6, 0, 7); ctx.fill();
+    }
+  }
+  if (stage === 3) {
+    const pulse = 1 + Math.sin(farm.time * 5) * 0.12;
+    ctx.fillStyle = '#ffd94d';
+    ctx.save(); ctx.translate(r.x + r.w - 14, r.y + 13); ctx.scale(pulse, pulse);
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+      const rad = i % 2 ? 5 : 11;
+      ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+}
+
+function drawField(ctx, farm, hover) {
+  text(ctx, 'Your field — click a plot: till, plant, water, harvest', 56, 218, 20, '#fffbe8', 'left', '900');
+  for (const plot of farm.plots) {
+    const r = plotRect(plot);
+    if (plot.state === 'locked') {
+      ctx.fillStyle = '#5d9c42'; rr(ctx, r.x, r.y, r.w, r.h, 10); ctx.fill();
+      ctx.fillStyle = 'rgba(40,70,30,0.35)'; rr(ctx, r.x, r.y, r.w, r.h, 10); ctx.fill();
+      text(ctx, '🔒 60c', r.x + r.w / 2, r.y + r.h / 2, 19, '#eaffd8', 'center', '900');
+      continue;
+    }
+    if (plot.state === 'grass') {
+      ctx.fillStyle = (plot.col + plot.row) % 2 ? '#74b84a' : '#7fc254';
+      rr(ctx, r.x, r.y, r.w, r.h, 10); ctx.fill();
+      ctx.strokeStyle = '#5d9c42'; ctx.lineWidth = 2;
+      for (let i = 0; i < 5; i++) {
+        const gx = r.x + 14 + i * 17, gy = r.y + r.h - 12 - (i % 3) * 8;
+        ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx - 3, gy - 11);
+        ctx.moveTo(gx + 5, gy); ctx.lineTo(gx + 8, gy - 12); ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = plot.watered ? '#5e3d22' : '#8a5a33';
+      rr(ctx, r.x, r.y, r.w, r.h, 10); ctx.fill();
+      ctx.fillStyle = plot.watered ? '#4c3018' : '#75502c';
+      for (let i = 0; i < 3; i++) {
+        rr(ctx, r.x + 8, r.y + 12 + i * 19, r.w - 16, 9, 5); ctx.fill();
+      }
+      if (plot.state === 'growing') drawCrop(ctx, plot, r, farm);
+      if (plot.watered) text(ctx, '💧', r.x + 16, r.y + 14, 16, '#bfe6ff', 'center');
+    }
+    if (hover === plot) {
+      ctx.strokeStyle = '#fff3a0'; ctx.lineWidth = 4;
+      rr(ctx, r.x - 2, r.y - 2, r.w + 4, r.h + 4, 12); ctx.stroke();
+    }
+  }
+}
+
+function drawFarmer(ctx, farm) {
+  const f = farm.farmer;
+  const bob = Math.abs(Math.sin(f.walk)) * 4;
+  const x = f.x, y = f.y - bob;
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath(); ctx.ellipse(f.x, f.y + 34, 26, 8, 0, 0, 7); ctx.fill();
+  // legs + boots
+  ctx.fillStyle = '#3a5a8c';
+  const step = Math.sin(f.walk) * 9;
+  ctx.fillRect(x - 13 + step * 0.4, y + 12, 10, 20);
+  ctx.fillRect(x + 3 - step * 0.4, y + 12, 10, 20);
+  ctx.fillStyle = '#5c3a1e';
+  ctx.fillRect(x - 15 + step * 0.4, y + 30, 14, 7);
+  ctx.fillRect(x + 1 - step * 0.4, y + 30, 14, 7);
+  // overalls + shirt
+  ctx.fillStyle = '#3a6bc2'; rr(ctx, x - 17, y - 16, 34, 32, 8); ctx.fill();
+  ctx.fillStyle = '#e2574c'; rr(ctx, x - 19, y - 34, 38, 22, 9); ctx.fill();
+  ctx.fillStyle = '#ffd94d'; ctx.fillRect(x - 14, y - 34, 7, 20); ctx.fillRect(x + 7, y - 34, 7, 20);
+  // head + straw hat
+  ctx.fillStyle = '#f2c188';
+  ctx.beginPath(); ctx.arc(x, y - 46, 15, 0, 7); ctx.fill();
+  ctx.fillStyle = '#3d2a16';
+  ctx.beginPath(); ctx.arc(x + f.dir * 6, y - 47, 2.4, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#3d2a16'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(x + f.dir * 4, y - 40, 5, 0.2, 2.4); ctx.stroke();
+  ctx.fillStyle = '#f4c542';
+  ctx.beginPath(); ctx.ellipse(x, y - 57, 26, 8, 0, 0, 7); ctx.fill();
+  rr(ctx, x - 14, y - 72, 28, 17, 7); ctx.fill();
+  ctx.fillStyle = '#e2574c'; ctx.fillRect(x - 14, y - 60, 28, 6);
+  // arm + hoe, swinging when working a plot
+  const swing = f.swing > 0 ? Math.sin((1 - f.swing) * Math.PI) : 0;
+  const ang = f.dir * (-0.5 - swing * 1.5);
+  ctx.save();
+  ctx.translate(x + f.dir * 16, y - 26);
+  ctx.rotate(ang);
+  ctx.strokeStyle = '#f2c188'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(f.dir * 20, 14); ctx.stroke();
+  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(f.dir * 14, 8); ctx.lineTo(f.dir * 44, 40); ctx.stroke();
+  ctx.strokeStyle = '#9aa5ad'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(f.dir * 44, 40); ctx.lineTo(f.dir * 58, 30); ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = '#f2c188'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x - f.dir * 16, y - 26); ctx.lineTo(x - f.dir * 26, y - 6); ctx.stroke();
+}
+
+function drawAnimals(ctx, farm) {
+  // pen
+  panel(ctx, 896, 306, 348, 196, '#fdf0d0');
+  text(ctx, 'Animal pen', 916, 330, 21, '#3d2a16', 'left', '900');
+  text(ctx, 'eggs + milk every morning', 1224, 330, 15, '#8a6a45', 'right', '700');
+  ctx.fillStyle = '#a8d97a'; rr(ctx, 912, 348, 316, 138, 12); ctx.fill();
+  ctx.strokeStyle = '#a9743f'; ctx.lineWidth = 5;
+  for (let i = 0; i < 8; i++) {
+    const fx = 920 + i * 44;
+    ctx.beginPath(); ctx.moveTo(fx, 348); ctx.lineTo(fx, 374); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(912, 360); ctx.lineTo(1228, 360); ctx.stroke();
+  // chickens
+  for (let i = 0; i < farm.animals.chicken; i++) {
+    const cx = 950 + (i % 3) * 74 + Math.sin(farm.time * 1.3 + i * 2) * 8;
+    const cy = 412 + Math.floor(i / 3) * 48;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.ellipse(cx, cy, 19, 15, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 15, cy - 13, 10, 0, 7); ctx.fill();
+    ctx.fillStyle = '#e23b2e';
+    ctx.beginPath(); ctx.arc(cx + 15, cy - 23, 6, 0, 7); ctx.fill();
+    ctx.fillStyle = '#f4a259';
+    ctx.beginPath(); ctx.moveTo(cx + 24, cy - 13); ctx.lineTo(cx + 34, cy - 9);
+    ctx.lineTo(cx + 24, cy - 6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#3d2a16';
+    ctx.beginPath(); ctx.arc(cx + 18, cy - 14, 2.2, 0, 7); ctx.fill();
+  }
+  // cows
+  for (let i = 0; i < farm.animals.cow; i++) {
+    const cx = 1086 + i * 62, cy = 446;
+    ctx.fillStyle = '#ffffff'; rr(ctx, cx - 30, cy - 24, 62, 36, 14); ctx.fill();
+    ctx.fillStyle = '#5c4633';
+    ctx.beginPath(); ctx.ellipse(cx - 12, cy - 8, 13, 10, 0.4, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + 14, cy - 16, 10, 8, -0.3, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffffff'; rr(ctx, cx + 24, cy - 34, 26, 26, 9); ctx.fill();
+    ctx.fillStyle = '#f2b8c6'; rr(ctx, cx + 34, cy - 18, 18, 13, 6); ctx.fill();
+    ctx.fillStyle = '#3d2a16';
+    ctx.beginPath(); ctx.arc(cx + 34, cy - 26, 2.6, 0, 7); ctx.fill();
+    ctx.fillRect(cx - 24, cy + 10, 8, 18); ctx.fillRect(cx + 14, cy + 10, 8, 18);
+  }
+  if (!farm.animals.chicken && !farm.animals.cow) {
+    text(ctx, 'Empty pen — buy animals in the shop!', 1070, 420, 17, '#6a7a4a', 'center');
+  }
+}
+
+function drawCalendar(ctx, farm) {
+  panel(ctx, 896, 514, 348, 92, '#fff6df');
+  text(ctx, 'Calendar — plan ahead', 916, 536, 19, '#3d2a16', 'left', '900');
+  for (let i = 0; i < 7; i++) {
+    const d = farm.day + i;
+    const x = 916 + i * 46;
+    const ev = eventOf(d);
+    ctx.fillStyle = i === 0 ? '#ffd94d' : ev ? '#ffe3b3' : '#f3ead2';
+    rr(ctx, x, 552, 40, 42, 8); ctx.fill();
+    ctx.strokeStyle = '#c9a86a'; ctx.lineWidth = 2; ctx.stroke();
+    text(ctx, 'D' + dayOfSeason(d), x + 20, 564, 14, '#3d2a16', 'center', '900');
+    const icon = ev ? (ev.name === 'Market Day' ? 'MKT' : ev.name === 'Rain front' ? 'RAIN' : 'FEST')
+      : weatherOf(d) === 'Rain' ? 'RAIN' : weatherOf(d) === 'Cloudy' ? 'CLD' : 'SUN';
+    text(ctx, icon, x + 20, 584, 11, '#8a5a14', 'center', '900');
+  }
+}
+
+function drawHud(ctx, farm) {
+  ctx.fillStyle = 'rgba(58,38,18,0.92)'; ctx.fillRect(0, 0, W, 88);
+  ctx.fillStyle = '#ffd94d'; ctx.fillRect(0, 88, W, 4);
+  text(ctx, '🌻 Sunpatch Hollow', 28, 32, 30, '#fff6df', 'left', '900');
+  const ev = eventOf(farm.day);
+  text(ctx, 'Day ' + farm.day + ' • ' + seasonOf(farm.day) + ' ' + dayOfSeason(farm.day) +
+    '/7 • ' + weatherOf(farm.day) + (ev ? ' • ' + ev.name : ''),
+    28, 66, 19, '#ffe3b3', 'left', '800');
+  text(ctx, '🪙 ' + farm.coins + ' coins', 470, 32, 26, '#ffd94d', 'left', '900');
+  text(ctx, 'Goal: earn ' + GOAL_COINS + '  (' + farm.earned + '/' + GOAL_COINS + ')',
+    470, 66, 17, '#ffe3b3', 'left', '700');
+  // energy bar
+  text(ctx, '⚡ Energy', 740, 30, 18, '#fff6df', 'left', '800');
+  ctx.fillStyle = '#5c4633'; rr(ctx, 740, 46, 210, 20, 10); ctx.fill();
+  ctx.fillStyle = farm.energy > 6 ? '#7ec850' : '#e2574c';
+  rr(ctx, 743, 49, 204 * Math.max(0, farm.energy) / 20, 14, 7); ctx.fill();
+  text(ctx, farm.energy + '/20', 845, 57, 15, '#fff', 'center', '900');
+  for (const b of buttons(farm).slice(0, 2)) {
+    ctx.fillStyle = b.id === 'sleep' ? '#3a6bc2' : '#e08a2e';
+    rr(ctx, b.x, b.y, b.w, b.h, 12); ctx.fill();
+    ctx.strokeStyle = '#fff6df'; ctx.lineWidth = 2; ctx.stroke();
+    text(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2, 19, '#ffffff', 'center', '900');
+  }
+  // message ribbon
+  ctx.fillStyle = 'rgba(255,246,223,0.95)';
+  rr(ctx, 56, 104, 820, 40, 20); ctx.fill();
+  ctx.strokeStyle = '#c9a86a'; ctx.lineWidth = 2; ctx.stroke();
+  text(ctx, farm.message, 80, 125, 19, '#4a3418', 'left', '800');
+  text(ctx, 'WASD walk • click / Space work • 1-4 seeds • B shop • N sleep',
+    56, 166, 17, '#fffbe8', 'left', '800');
+  if (farm.toastT > 0) {
+    panel(ctx, 340, 150, 600, 58, '#fff3a0');
+    text(ctx, farm.toast, 640, 180, 20, '#6a4a00', 'center', '900');
+  }
+}
+
+function cropIcon(ctx, crop, x, y, s) {
+  ctx.strokeStyle = crop.leaf; ctx.lineWidth = 4 * s;
+  ctx.beginPath(); ctx.moveTo(x, y + 16 * s); ctx.lineTo(x, y - 6 * s); ctx.stroke();
+  ctx.fillStyle = crop.leaf;
+  ctx.beginPath(); ctx.ellipse(x - 10 * s, y + 2 * s, 11 * s, 5 * s, -0.6, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + 10 * s, y + 2 * s, 11 * s, 5 * s, 0.6, 0, 7); ctx.fill();
+  ctx.fillStyle = crop.fruit;
+  ctx.beginPath(); ctx.arc(x, y - 13 * s, 10 * s, 0, 7); ctx.fill();
+  if (crop.id === 'sunflower') {
+    ctx.fillStyle = crop.accent;
+    ctx.beginPath(); ctx.arc(x, y - 13 * s, 5 * s, 0, 7); ctx.fill();
+  }
+}
+
+function drawInventory(ctx, farm) {
+  panel(ctx, 40, 612, 1200, 100, 'rgba(255,246,223,0.97)');
+  text(ctx, 'Seeds (1-4)', 56, 632, 16, '#8a6a45', 'left', '900');
+  CROPS.forEach((crop, i) => {
+    const x = 56 + i * 142, y = 622;
+    ctx.fillStyle = farm.selectedSeed === i ? '#ffe9a8' : '#fffdf4';
+    rr(ctx, x, y + 14, 132, 68, 12); ctx.fill();
+    ctx.strokeStyle = farm.selectedSeed === i ? '#e08a2e' : '#c9a86a';
+    ctx.lineWidth = farm.selectedSeed === i ? 4 : 2; ctx.stroke();
+    cropIcon(ctx, crop, x + 28, y + 48, 1);
+    text(ctx, crop.name, x + 52, y + 36, 18, '#3d2a16', 'left', '900');
+    text(ctx, 'seed x' + farm.seeds[crop.id], x + 52, y + 58, 16, '#6a7a4a', 'left', '800');
+    text(ctx, crop.days + 'd • sells ' + sellPrice(farm, crop.id) + 'c', x + 50, y + 76, 12, '#8a6a45', 'left', '700');
+  });
+  // harvest basket
+  text(ctx, 'Harvest basket', 640, 632, 16, '#8a6a45', 'left', '900');
+  const items = [
+    ...CROPS.map((c) => [c.name, farm.harvest[c.id]]),
+    ['Egg', farm.harvest.Egg], ['Milk', farm.harvest.Milk],
+  ];
+  items.forEach(([name, n], i) => {
+    const x = 640 + (i % 2) * 118, y = 652 + Math.floor(i / 2) * 22;
+    text(ctx, name + ' x' + n, x, y, 15, n ? '#3d2a16' : '#b3a284', 'left', '800');
+  });
+  const sellBtn = buttons(farm)[2];
+  ctx.fillStyle = '#4da33c'; rr(ctx, sellBtn.x, sellBtn.y, sellBtn.w, sellBtn.h, 12); ctx.fill();
+  ctx.strokeStyle = '#2f6d24'; ctx.lineWidth = 3; ctx.stroke();
+  text(ctx, 'Sell harvest', sellBtn.x + sellBtn.w / 2, sellBtn.y + 20, 19, '#fff', 'center', '900');
+  let value = 0;
+  for (const id of Object.keys(farm.harvest)) value += farm.harvest[id] * sellPrice(farm, id);
+  text(ctx, 'worth ' + value + 'c today', sellBtn.x + sellBtn.w / 2, sellBtn.y + 42, 15, '#eaffd8', 'center', '800');
+  text(ctx, 'Tools: hoe, seeds, can' + (farm.upgrades.can ? ' wide' : '') +
+    (farm.upgrades.sprinkler ? ', sprinkler' : ''),
+    1036, 648, 14, '#6a543a', 'left', '800');
+  text(ctx, 'Animals: ' + farm.animals.chicken + ' chickens, ' + farm.animals.cow + ' cows',
+    1036, 674, 14, '#6a543a', 'left', '800');
+}
+
+function buyButton(ctx, farm, id, label) {
+  const b = buttons(farm).find((x) => x.id === id);
+  if (!b) return;
+  ctx.fillStyle = '#e08a2e'; rr(ctx, b.x, b.y, b.w, b.h, 10); ctx.fill();
+  ctx.strokeStyle = '#a85f14'; ctx.lineWidth = 2; ctx.stroke();
+  text(ctx, label, b.x + b.w / 2, b.y + b.h / 2, 16, '#fff', 'center', '900');
+}
+
+function drawShop(ctx, farm) {
+  ctx.fillStyle = 'rgba(40,26,12,0.45)'; ctx.fillRect(0, 0, W, H);
+  panel(ctx, 330, 92, 620, 596, '#fff6df');
+  text(ctx, '🛒 Village shop', 366, 126, 30, '#3d2a16', 'left', '900');
+  text(ctx, '🪙 ' + farm.coins, 700, 126, 24, '#b8860b', 'right', '900');
+  text(ctx, '✕', 822, 125, 26, '#8a3226', 'center', '900');
+  text(ctx, 'Seeds — in-season crops sell for +25%', 366, 152, 17, '#8a6a45', 'left', '800');
+  CROPS.forEach((crop, i) => {
+    const y = 168 + i * 52;
+    cropIcon(ctx, crop, 392, y + 22, 0.9);
+    text(ctx, crop.name + ' seed', 424, y + 14, 19, '#3d2a16', 'left', '900');
+    text(ctx, crop.blurb + ' • ' + crop.days + 'd • ' + crop.season + ' • sells ' + sellPrice(farm, crop.id) + 'c',
+      424, y + 34, 14, '#8a6a45', 'left', '700');
+    buyButton(ctx, farm, 'buySeed' + i, 'Buy ' + crop.seedCost + 'c');
+  });
+  text(ctx, 'Animals — produce every morning', 366, 380, 17, '#8a6a45', 'left', '800');
+  ANIMALS.forEach((a, i) => {
+    const y = 392 + i * 52;
+    text(ctx, (a.id === 'chicken' ? '🐔 ' : '🐄 ') + a.name, 366, y + 14, 19, '#3d2a16', 'left', '900');
+    text(ctx, a.product + ' sells ' + a.sell + 'c daily • own ' + farm.animals[a.id] + '/' + a.max,
+      366, y + 34, 14, '#8a6a45', 'left', '700');
+    buyButton(ctx, farm, 'buyAnimal' + i, 'Buy ' + a.cost + 'c');
+  });
+  text(ctx, 'Upgrades — open land and tools', 366, 500, 17, '#8a6a45', 'left', '800');
+  UPGRADES.forEach((u, i) => {
+    const y = 512 + i * 40;
+    text(ctx, u.name, 366, y + 17, 18, '#3d2a16', 'left', '900');
+    text(ctx, u.blurb, 560, y + 17, 14, '#8a6a45', 'left', '700');
+    buyButton(ctx, farm, 'buyUpgrade' + i, farm.upgrades[u.id] ? 'Owned' : 'Buy ' + u.cost + 'c');
+  });
+}
+
+function drawSummary(ctx, farm) {
+  ctx.fillStyle = 'rgba(30,24,60,0.55)'; ctx.fillRect(0, 0, W, H);
+  // stars + moon
+  ctx.fillStyle = '#fff6c9';
+  for (let i = 0; i < 60; i++) {
+    ctx.beginPath();
+    ctx.arc((i * 211) % W, (i * 83) % 300, 2, 0, 7); ctx.fill();
+  }
+  ctx.beginPath(); ctx.arc(1140, 110, 34, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(30,24,60,0.9)';
+  ctx.beginPath(); ctx.arc(1124, 100, 30, 0, 7); ctx.fill();
+  panel(ctx, 390, 190, 500, 350, '#fff6df');
+  text(ctx, '🌙 ' + farm.summary.title, 640, 238, 32, '#3d2a16', 'center', '900');
+  farm.summary.lines.forEach((line, i) => {
+    text(ctx, line, 640, 292 + i * 36, 20, '#5c4633', 'center', '800');
+  });
+  const b = buttons(farm).find((x) => x.id === 'closeSummary');
+  ctx.fillStyle = '#4da33c'; rr(ctx, b.x, b.y, b.w, b.h, 14); ctx.fill();
+  text(ctx, 'Start Day ' + farm.day + ' ☀', 640, b.y + 28, 22, '#fff', 'center', '900');
+}
+
+export function draw(ctx, farm, hover) {
+  drawSky(ctx, farm);
+  drawBarnAndTrees(ctx, farm);
+  drawField(ctx, farm, hover);
+  drawAnimals(ctx, farm);
+  drawCalendar(ctx, farm);
+  drawFarmer(ctx, farm);
+  for (const p of farm.particles) {
+    ctx.globalAlpha = Math.max(0, 1 - p.t / p.life);
+    ctx.fillStyle = p.colour;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  drawHud(ctx, farm);
+  drawInventory(ctx, farm);
+  for (const fl of farm.floaters) {
+    ctx.globalAlpha = Math.max(0, 1 - fl.t / 1.4);
+    text(ctx, fl.text, fl.x, fl.y - fl.t * 42, 22, fl.colour, 'center', '900');
+  }
+  ctx.globalAlpha = 1;
+  if (farm.panel === 'shop') drawShop(ctx, farm);
+  if (farm.summary) drawSummary(ctx, farm);
+}
