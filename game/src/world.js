@@ -34,10 +34,10 @@ export function newFarm() {
   return {
     day: 1, coins: START_COINS, energy: START_ENERGY, earned: 0,
     plots,
-    seeds: Object.fromEntries(CROPS.map((c) => [c.id, c.id === 'turnip' ? 6 : c.id === 'tomato' ? 3 : 0])),
+    seeds: Object.fromEntries(CROPS.map((c) => [c.id, c.id === 'turnip' ? 6 : c.id === 'carrot' ? 4 : c.id === 'tomato' ? 3 : 0])),
     harvest: Object.fromEntries([...CROPS.map((c) => [c.id, 0]),
       ...ANIMALS.map((a) => [a.product, 0])]),
-    animals: Object.fromEntries(ANIMALS.map((a) => [a.id, a.id === 'chicken' ? 2 : 0])),
+    animals: Object.fromEntries(ANIMALS.map((a) => [a.id, a.id === 'chicken' ? 2 : a.id === 'duck' ? 1 : 0])),
     upgrades: Object.fromEntries(UPGRADES.map((u) => [u.id, false])),
     selectedSeed: 0, tool: 'hoe',
     farmer: { x: 330, y: 470, dir: 1, walk: 0, swing: 0, targetX: null, targetY: null },
@@ -110,8 +110,10 @@ export function workPlot(farm, plot, px, py) {
   if (plot.state === 'growing') {
     const crop = cropById(plot.crop);
     if (plot.age >= crop.days) {
-      if (!spendEnergy(farm, 1)) return;
-      const yieldN = farm.upgrades.compost ? 2 : 1; // rich compost: +1 extra
+      if (!farm.upgrades.sharptools && !spendEnergy(farm, 1)) return;
+      // rich compost +1; bee hive +1 more on berry/vine crops
+      const yieldN = 1 + (farm.upgrades.compost ? 1 : 0) +
+        (farm.upgrades.beehive && ['strawberry', 'tomato', 'grape'].includes(crop.id) ? 1 : 0);
       farm.harvest[crop.id] += yieldN;
       plot.state = 'tilled'; plot.crop = null; plot.age = 0; plot.watered = false;
       burst(farm, px, py - 10, crop.fruit, 14);
@@ -127,12 +129,15 @@ export function workPlot(farm, plot, px, py) {
     if (!spendEnergy(farm, 1)) return;
     // Terraces: water only flows downhill, so watering a plot also
     // wets the growing plot directly below it on the next bench.
-    const downhill = farm.plots.find((p) => p.col === plot.col &&
-      p.row === plot.row + 1 && p.state === 'growing' && !p.watered);
-    const targets = farm.upgrades.can
+    const reach = farm.upgrades.gates ? 2 : 1; // channel gates: 2 benches down
+    const downhill = farm.plots.filter((p) => p.col === plot.col &&
+      p.row > plot.row && p.row <= plot.row + reach &&
+      p.state === 'growing' && !p.watered);
+    const wide = farm.upgrades.can
       ? farm.plots.filter((p) => p.state === 'growing' && !p.watered &&
           Math.abs(p.col - plot.col) + Math.abs(p.row - plot.row) <= 1)
-      : [plot, ...(downhill ? [downhill] : [])];
+      : [];
+    const targets = [...new Set([plot, ...downhill, ...wide])];
     for (const p of targets) { p.watered = true; p.bounce = 1; }
     burst(farm, px, py - 16, '#6ec6ff', 12);
     farm.message = 'Watered' + (targets.length > 1
@@ -177,9 +182,12 @@ export function buySeed(farm, index) {
   farm.coins -= cost; farm.seeds[crop.id]++;
   farm.message = 'Bought 1 ' + crop.name + ' seed.';
 }
+export function animalCap(farm, animal) {
+  return animal.max + (farm.upgrades.bigpen ? 2 : 0); // bigger pen: +2 each
+}
 export function buyAnimal(farm, index) {
   const a = ANIMALS[index];
-  if (farm.animals[a.id] >= a.max) { farm.message = 'The pen is full of ' + a.name.toLowerCase() + 's.'; return; }
+  if (farm.animals[a.id] >= animalCap(farm, a)) { farm.message = 'The pen is full of ' + a.name.toLowerCase() + 's.'; return; }
   if (farm.coins < a.cost) { farm.message = 'Not enough coins for a ' + a.name.toLowerCase() + '.'; return; }
   farm.coins -= a.cost; farm.animals[a.id]++;
   farm.message = 'A new ' + a.name.toLowerCase() + ' joins the farm! It gives ' +
@@ -211,19 +219,18 @@ export function endDay(farm) {
     p.watered = false;
   }
   if (grew) lines.push(grew + ' crops grew' + (ripe ? ', ' + ripe + ' ready to harvest!' : '.'));
-  const produce = {
-    chicken: (n) => 'Chickens laid ' + n + ' eggs.',
-    goat: (n) => 'Goats made ' + n + ' cheese.',
-    cow: (n) => 'Cows gave ' + n + ' milk.',
-  };
+  const produce = [];
   for (const a of ANIMALS) {
     const n = farm.animals[a.id] || 0;
-    if (n) { farm.harvest[a.product] += n; lines.push(produce[a.id](n)); }
+    if (n) { farm.harvest[a.product] += n; produce.push('+' + n + ' ' + a.product); }
+  }
+  for (let i = 0; i < produce.length; i += 3) {
+    lines.push('Animals: ' + produce.slice(i, i + 3).join(', ') + '.');
   }
   farm.day++;
   farm.energy = maxEnergy(farm);
   const ev = eventOf(farm.day);
-  lines.push('Day ' + farm.day + ' of ' + seasonOf(farm.day) + ' — ' + weatherOf(farm.day) + '.');
+  lines.push('Day ' + farm.day + ' \u2022 ' + seasonOf(farm.day) + ' ' + dayOfSeason(farm.day) + '/10 \u2014 ' + weatherOf(farm.day) + '.');
   if (ev) lines.push('Today: ' + ev.name + ' (' + ev.note + ').');
   farm.summary = { title: 'Day ' + (farm.day - 1) + ' done', lines };
   farm.message = 'A new day at Sunpatch Hollow. Water, harvest, plan ahead!';

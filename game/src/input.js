@@ -41,7 +41,8 @@ export function attachInput(canvas, farm, toGameCoords) {
     const k = e.key.toLowerCase();
     keys.add(k);
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
-    if (k >= '1' && k <= '8') farm.selectedSeed = Number(k) - 1;
+    const seedKeys = '1234567890-=';
+    if (seedKeys.includes(k)) farm.selectedSeed = seedKeys.indexOf(k);
     else if (k === 'b') farm.panel = farm.panel === 'shop' ? null : 'shop';
     else if (k === 'n' && !farm.summary) { farm.panel = null; endDay(farm); }
     else if (k === 'enter' && farm.summary) farm.summary = null;

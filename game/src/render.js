@@ -2,7 +2,7 @@
 // farmer with swinging tool, animals, HUD, inventory and shop panels.
 import { CROPS, ANIMALS, UPGRADES, GOAL_COINS } from './config.js';
 import { COLS, seasonOf, dayOfSeason, weatherOf, eventOf, cropById, sellPrice,
-         maxEnergy, seedCost } from './world.js';
+         maxEnergy, seedCost, animalCap } from './world.js';
 
 export const W = 1280, H = 720;
 // Five stepped terraces: each row sits lower and further right than
@@ -27,12 +27,12 @@ export function plotAt(farm, mx, my) {
     return mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;
   }) || null;
 }
-// Shop layout: two columns so 8 seeds, 3 animals and 8 upgrades all
-// fit the 1280x720 screen. Shared by buttons() and drawShop().
-const SHOP = { x: 170, y: 80, w: 940, h: 620 };
-const shopSeedPos = (i) => ({ x: 206 + (i % 2) * 454, y: 156 + Math.floor(i / 2) * 46 });
-const shopAnimalPos = (i) => ({ x: 206 + i * 304, y: 372 });
-const shopUpgradePos = (i) => ({ x: 206 + (i % 2) * 454, y: 464 + Math.floor(i / 2) * 48 });
+// Shop layout: three columns so 12 seeds, 6 animals and 12 upgrades
+// all fit the 1280x720 screen at once. Shared by buttons() and drawShop().
+const SHOP = { x: 52, y: 64, w: 1176, h: 640 };
+const shopSeedPos = (i) => ({ x: 84, y: 150 + i * 44 });
+const shopAnimalPos = (i) => ({ x: 476, y: 150 + i * 64 });
+const shopUpgradePos = (i) => ({ x: 868, y: 150 + i * 44 });
 
 // Clickable UI rectangles, shared with input.js.
 export function buttons(farm) {
@@ -42,18 +42,18 @@ export function buttons(farm) {
     { id: 'sell', x: 1080, y: 634, w: 140, h: 56, label: 'Sell harvest' },
   ];
   CROPS.forEach((c, i) => list.push({
-    id: 'seed' + i, x: 52 + i * 90, y: 636, w: 82, h: 68,
+    id: 'seed' + i, x: 48 + i * 63, y: 636, w: 58, h: 68,
   }));
   if (farm.panel === 'shop') {
     CROPS.forEach((c, i) => { const p = shopSeedPos(i);
-      list.push({ id: 'buySeed' + i, x: p.x + 322, y: p.y, w: 96, h: 40 }); });
+      list.push({ id: 'buySeed' + i, x: p.x + 292, y: p.y, w: 80, h: 38 }); });
     ANIMALS.forEach((a, i) => { const p = shopAnimalPos(i);
-      list.push({ id: 'buyAnimal' + i, x: p.x + 182, y: p.y, w: 96, h: 42 }); });
+      list.push({ id: 'buyAnimal' + i, x: p.x + 292, y: p.y + 6, w: 80, h: 42 }); });
     UPGRADES.forEach((u, i) => { const p = shopUpgradePos(i);
-      list.push({ id: 'buyUpgrade' + i, x: p.x + 322, y: p.y, w: 96, h: 40 }); });
-    list.push({ id: 'closeShop', x: 1046, y: 94, w: 44, h: 40 });
+      list.push({ id: 'buyUpgrade' + i, x: p.x + 252, y: p.y, w: 80, h: 38 }); });
+    list.push({ id: 'closeShop', x: 1172, y: 78, w: 44, h: 40 });
   }
-  if (farm.summary) list.push({ id: 'closeSummary', x: 490, y: 470, w: 300, h: 54 });
+  if (farm.summary) list.push({ id: 'closeSummary', x: 128, y: 462, w: 340, h: 52 });
   return list;
 }
 
@@ -193,6 +193,54 @@ function drawCrop(ctx, plot, r, farm) {
           ctx.fillStyle = 'rgba(255,255,255,0.5)';
           ctx.beginPath(); ctx.arc(x + fx - 3, top + fy + 5, 3, 0, 7); ctx.fill();
           ctx.fillStyle = crop.fruit;
+        }
+      } else if (crop.id === 'carrot') { // orange shoulders + point
+        ctx.fillStyle = crop.fruit;
+        ctx.beginPath(); ctx.moveTo(x - 12, base - 16); ctx.lineTo(x + 12, base - 16);
+        ctx.lineTo(x, base + 2); ctx.closePath(); ctx.fill();
+      } else if (crop.id === 'corn') { // golden cob, husk leaves
+        ctx.fillStyle = crop.fruit; rr(ctx, x - 8, top - 22, 16, 34, 8); ctx.fill();
+        ctx.fillStyle = crop.accent;
+        for (let k = 0; k < 4; k++) ctx.fillRect(x - 8, top - 16 + k * 8, 16, 3);
+        ctx.fillStyle = crop.leaf;
+        ctx.beginPath(); ctx.ellipse(x - 13, top + 8, 6, 16, 0.5, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(x + 13, top + 8, 6, 16, -0.5, 0, 7); ctx.fill();
+      } else if (crop.id === 'grape') { // purple cluster
+        ctx.fillStyle = crop.fruit;
+        for (const [fx, fy] of [[-9, -8], [9, -8], [0, 0], [-7, 6], [7, 6], [0, 13]]) {
+          ctx.beginPath(); ctx.arc(x + fx, top + fy, 8, 0, 7); ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.beginPath(); ctx.arc(x - 11, top - 11, 3, 0, 7); ctx.fill();
+      } else if (crop.id === 'strawberry') { // red hearts
+        ctx.fillStyle = crop.fruit;
+        for (const [fx, fy] of [[-10, 0], [10, 4]]) {
+          ctx.beginPath(); ctx.moveTo(x + fx - 9, top + fy);
+          ctx.quadraticCurveTo(x + fx, top + fy + 18, x + fx + 9, top + fy);
+          ctx.quadraticCurveTo(x + fx, top + fy - 10, x + fx - 9, top + fy); ctx.fill();
+        }
+      } else if (crop.id === 'beet') { // deep red bulb
+        ctx.fillStyle = crop.fruit;
+        ctx.beginPath(); ctx.ellipse(x, base - 10, 13, 12, 0, 0, 7); ctx.fill();
+        ctx.strokeStyle = crop.fruit; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(x, base + 1); ctx.lineTo(x + 3, base + 7); ctx.stroke();
+      } else if (crop.id === 'cauliflower') { // snowy curd cluster
+        ctx.fillStyle = crop.fruit;
+        for (const [fx, fy, fr] of [[-11, -4, 10], [11, -4, 10], [0, -13, 12], [0, 2, 11]]) {
+          ctx.beginPath(); ctx.arc(x + fx, top + fy + 8, fr, 0, 7); ctx.fill();
+        }
+      } else if (crop.id === 'kale') { // ruffled green head
+        ctx.fillStyle = crop.fruit;
+        for (let k = 0; k < 6; k++) {
+          const a = k / 6 * Math.PI * 2;
+          ctx.beginPath(); ctx.arc(x + Math.cos(a) * 11, top + Math.sin(a) * 8, 9, 0, 7); ctx.fill();
+        }
+        ctx.fillStyle = crop.leaf;
+        ctx.beginPath(); ctx.arc(x, top, 8, 0, 7); ctx.fill();
+      } else if (crop.id === 'snowpea') { // pale pods hanging
+        ctx.fillStyle = crop.fruit;
+        for (const fx of [-11, 0, 11]) {
+          ctx.beginPath(); ctx.ellipse(x + fx, top + 8, 6, 15, fx * 0.02, 0, 7); ctx.fill();
         }
       } else { // turnip tops with white roots peeking
         ctx.fillStyle = crop.fruit;
@@ -352,11 +400,65 @@ function drawFarmer(ctx, farm) {
   ctx.beginPath(); ctx.moveTo(x - f.dir * 16, y - 26); ctx.lineTo(x - f.dir * 26, y - 6); ctx.stroke();
 }
 
+function drawAnimalSprite(ctx, id, cx, cy, farm, i) {
+  const bob = Math.sin(farm.time * 2 + i * 1.7) * 1.5;
+  cy += bob;
+  if (id === 'chicken' || id === 'duck') {
+    ctx.fillStyle = id === 'duck' ? '#fff3b0' : '#ffffff';
+    ctx.beginPath(); ctx.ellipse(cx, cy, 17, 13, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 13, cy - 11, 9, 0, 7); ctx.fill();
+    if (id === 'chicken') { ctx.fillStyle = '#e23b2e';
+      ctx.beginPath(); ctx.arc(cx + 13, cy - 20, 5, 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#f4a259';
+    ctx.beginPath(); ctx.moveTo(cx + 21, cy - 11); ctx.lineTo(cx + 31, cy - 7);
+    ctx.lineTo(cx + 21, cy - 4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#3d2a16';
+    ctx.beginPath(); ctx.arc(cx + 16, cy - 12, 2, 0, 7); ctx.fill();
+  } else if (id === 'sheep') {
+    ctx.fillStyle = '#ffffff';
+    for (const [dx, dy, r] of [[-14, -4, 12], [0, -10, 14], [14, -4, 12], [0, 2, 13]]) {
+      ctx.beginPath(); ctx.arc(cx + dx, cy + dy, r, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = '#5c4633'; rr(ctx, cx + 18, cy - 12, 16, 18, 7); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(cx + 26, cy - 5, 2.2, 0, 7); ctx.fill();
+    ctx.fillStyle = '#5c4633'; ctx.fillRect(cx - 14, cy + 10, 6, 13); ctx.fillRect(cx + 8, cy + 10, 6, 13);
+  } else if (id === 'pig') {
+    ctx.fillStyle = '#f2a7bb'; rr(ctx, cx - 24, cy - 16, 48, 30, 14); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 24, cy - 6, 13, 0, 7); ctx.fill();
+    ctx.fillStyle = '#e87a9a';
+    ctx.beginPath(); ctx.ellipse(cx + 34, cy - 4, 7, 6, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#3d2a16';
+    ctx.beginPath(); ctx.arc(cx + 24, cy - 11, 2.2, 0, 7); ctx.fill();
+    ctx.fillStyle = '#e87a9a'; ctx.fillRect(cx - 16, cy + 12, 7, 12); ctx.fillRect(cx + 10, cy + 12, 7, 12);
+  } else if (id === 'cow') {
+    ctx.fillStyle = '#ffffff'; rr(ctx, cx - 26, cy - 20, 54, 32, 13); ctx.fill();
+    ctx.fillStyle = '#5c4633';
+    ctx.beginPath(); ctx.ellipse(cx - 10, cy - 7, 11, 9, 0.4, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + 12, cy - 14, 9, 7, -0.3, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffffff'; rr(ctx, cx + 20, cy - 30, 24, 24, 8); ctx.fill();
+    ctx.fillStyle = '#f2b8c6'; rr(ctx, cx + 29, cy - 15, 16, 12, 6); ctx.fill();
+    ctx.fillStyle = '#3d2a16';
+    ctx.beginPath(); ctx.arc(cx + 29, cy - 22, 2.4, 0, 7); ctx.fill();
+    ctx.fillRect(cx - 20, cy + 10, 7, 16); ctx.fillRect(cx + 12, cy + 10, 7, 16);
+  } else { // goat
+    ctx.fillStyle = '#e8dcc3'; rr(ctx, cx - 20, cy - 14, 40, 24, 10); ctx.fill();
+    ctx.fillStyle = '#d9c9a3'; rr(ctx, cx + 14, cy - 24, 19, 19, 7); ctx.fill();
+    ctx.strokeStyle = '#a9743f'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx + 22, cy - 26, 7, Math.PI, 7); ctx.stroke();
+    ctx.fillStyle = '#c9b48a';
+    ctx.beginPath(); ctx.moveTo(cx + 27, cy - 7); ctx.lineTo(cx + 33, cy + 4);
+    ctx.lineTo(cx + 23, cy - 3); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#3d2a16';
+    ctx.beginPath(); ctx.arc(cx + 25, cy - 16, 2, 0, 7); ctx.fill();
+    ctx.fillRect(cx - 14, cy + 8, 6, 13); ctx.fillRect(cx + 9, cy + 8, 6, 13);
+  }
+}
+
 function drawAnimals(ctx, farm) {
-  // pen
   panel(ctx, 896, 306, 348, 196, '#fdf0d0');
-  text(ctx, 'Animal pen', 916, 330, 21, '#3d2a16', 'left', '900');
-  text(ctx, 'eggs, cheese + milk daily', 1224, 330, 15, '#8a6a45', 'right', '700');
+  text(ctx, 'Animal pen — 6 species', 916, 330, 20, '#3d2a16', 'left', '900');
+  text(ctx, 'daily', 1224, 330, 15, '#8a6a45', 'right', '700');
   ctx.fillStyle = '#a8d97a'; rr(ctx, 912, 348, 316, 138, 12); ctx.fill();
   ctx.strokeStyle = '#a9743f'; ctx.lineWidth = 5;
   for (let i = 0; i < 8; i++) {
@@ -364,49 +466,13 @@ function drawAnimals(ctx, farm) {
     ctx.beginPath(); ctx.moveTo(fx, 348); ctx.lineTo(fx, 374); ctx.stroke();
   }
   ctx.beginPath(); ctx.moveTo(912, 360); ctx.lineTo(1228, 360); ctx.stroke();
-  // chickens
-  for (let i = 0; i < farm.animals.chicken; i++) {
-    const cx = 950 + (i % 3) * 74 + Math.sin(farm.time * 1.3 + i * 2) * 8;
-    const cy = 412 + Math.floor(i / 3) * 48;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.ellipse(cx, cy, 19, 15, 0, 0, 7); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + 15, cy - 13, 10, 0, 7); ctx.fill();
-    ctx.fillStyle = '#e23b2e';
-    ctx.beginPath(); ctx.arc(cx + 15, cy - 23, 6, 0, 7); ctx.fill();
-    ctx.fillStyle = '#f4a259';
-    ctx.beginPath(); ctx.moveTo(cx + 24, cy - 13); ctx.lineTo(cx + 34, cy - 9);
-    ctx.lineTo(cx + 24, cy - 6); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#3d2a16';
-    ctx.beginPath(); ctx.arc(cx + 18, cy - 14, 2.2, 0, 7); ctx.fill();
-  }
-  // cows
-  for (let i = 0; i < farm.animals.cow; i++) {
-    const cx = 1086 + i * 62, cy = 446;
-    ctx.fillStyle = '#ffffff'; rr(ctx, cx - 30, cy - 24, 62, 36, 14); ctx.fill();
-    ctx.fillStyle = '#5c4633';
-    ctx.beginPath(); ctx.ellipse(cx - 12, cy - 8, 13, 10, 0.4, 0, 7); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(cx + 14, cy - 16, 10, 8, -0.3, 0, 7); ctx.fill();
-    ctx.fillStyle = '#ffffff'; rr(ctx, cx + 24, cy - 34, 26, 26, 9); ctx.fill();
-    ctx.fillStyle = '#f2b8c6'; rr(ctx, cx + 34, cy - 18, 18, 13, 6); ctx.fill();
-    ctx.fillStyle = '#3d2a16';
-    ctx.beginPath(); ctx.arc(cx + 34, cy - 26, 2.6, 0, 7); ctx.fill();
-    ctx.fillRect(cx - 24, cy + 10, 8, 18); ctx.fillRect(cx + 14, cy + 10, 8, 18);
-  }
-  // goats
-  for (let i = 0; i < (farm.animals.goat || 0); i++) {
-    const cx = 952 + i * 54, cy = 472;
-    ctx.fillStyle = '#e8dcc3'; rr(ctx, cx - 22, cy - 16, 44, 26, 11); ctx.fill();
-    ctx.fillStyle = '#d9c9a3'; rr(ctx, cx + 16, cy - 26, 20, 20, 8); ctx.fill();
-    ctx.strokeStyle = '#a9743f'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(cx + 24, cy - 28, 7, Math.PI, 7); ctx.stroke();
-    ctx.fillStyle = '#c9b48a';
-    ctx.beginPath(); ctx.moveTo(cx + 30, cy - 8); ctx.lineTo(cx + 36, cy + 4);
-    ctx.lineTo(cx + 26, cy - 4); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#3d2a16';
-    ctx.beginPath(); ctx.arc(cx + 28, cy - 18, 2.2, 0, 7); ctx.fill();
-    ctx.fillRect(cx - 16, cy + 8, 6, 14); ctx.fillRect(cx + 10, cy + 8, 6, 14);
-  }
-  if (!farm.animals.chicken && !farm.animals.cow && !farm.animals.goat) {
+  // every animal gets a slot in a 5x3 grid, grouped by species
+  const herd = ANIMALS.flatMap((a) => Array(farm.animals[a.id] || 0).fill(a.id));
+  herd.slice(0, 15).forEach((id, i) => {
+    const cx = 946 + (i % 5) * 58, cy = 392 + Math.floor(i / 5) * 42;
+    drawAnimalSprite(ctx, id, cx, cy, farm, i);
+  });
+  if (!herd.length) {
     text(ctx, 'Empty pen — buy animals in the shop!', 1070, 420, 17, '#6a7a4a', 'center');
   }
 }
@@ -456,7 +522,7 @@ function drawHud(ctx, farm) {
   rr(ctx, 56, 104, 820, 40, 20); ctx.fill();
   ctx.strokeStyle = '#c9a86a'; ctx.lineWidth = 2; ctx.stroke();
   text(ctx, farm.message, 80, 125, 19, '#4a3418', 'left', '800');
-  text(ctx, 'WASD walk • click / Space work • 1-8 seeds • B shop • N sleep',
+  text(ctx, 'WASD walk • click / Space work • 1-9,0,-,= seeds • B shop • N sleep',
     56, 166, 17, '#fffbe8', 'left', '800');
   if (farm.toastT > 0) {
     panel(ctx, 340, 150, 600, 58, '#fff3a0');
@@ -480,27 +546,28 @@ function cropIcon(ctx, crop, x, y, s) {
 
 function drawInventory(ctx, farm) {
   panel(ctx, 40, 612, 1200, 100, 'rgba(255,246,223,0.97)');
-  text(ctx, 'Seeds (1-8)', 52, 626, 15, '#8a6a45', 'left', '900');
+  text(ctx, 'Seeds — 12 crops (keys 1-9,0,-,=)', 48, 626, 15, '#8a6a45', 'left', '900');
+  const seedKeys = '1234567890-=';
   CROPS.forEach((crop, i) => {
-    const x = 52 + i * 90, y = 636;
+    const x = 48 + i * 63, y = 636;
     ctx.fillStyle = farm.selectedSeed === i ? '#ffe9a8' : '#fffdf4';
-    rr(ctx, x, y, 82, 68, 12); ctx.fill();
+    rr(ctx, x, y, 58, 68, 10); ctx.fill();
     ctx.strokeStyle = farm.selectedSeed === i ? '#e08a2e' : '#c9a86a';
     ctx.lineWidth = farm.selectedSeed === i ? 4 : 2; ctx.stroke();
-    cropIcon(ctx, crop, x + 41, y + 22, 0.8);
-    text(ctx, crop.name, x + 41, y + 44, 13, '#3d2a16', 'center', '900');
-    text(ctx, 'x' + farm.seeds[crop.id] + ' • ' + crop.days + 'd • ' +
-      sellPrice(farm, crop.id) + 'c', x + 41, y + 60, 11, '#6a7a4a', 'center', '800');
+    cropIcon(ctx, crop, x + 29, y + 20, 0.72);
+    text(ctx, seedKeys[i], x + 8, y + 10, 11, '#b8860b', 'center', '900');
+    text(ctx, crop.short, x + 29, y + 42, 11, '#3d2a16', 'center', '900');
+    text(ctx, 'x' + farm.seeds[crop.id] + ' • ' + crop.days + 'd', x + 29, y + 58, 11, '#6a7a4a', 'center', '800');
   });
-  // harvest basket: 8 crops + 3 animal products in three columns
-  text(ctx, 'Harvest basket', 778, 626, 15, '#8a6a45', 'left', '900');
+  // harvest basket: 12 crops + 6 animal products, three columns
+  text(ctx, 'Harvest basket', 812, 626, 15, '#8a6a45', 'left', '900');
   const items = [
-    ...CROPS.map((c) => [c.name, farm.harvest[c.id]]),
+    ...CROPS.map((c) => [c.short, farm.harvest[c.id]]),
     ...ANIMALS.map((a) => [a.product, farm.harvest[a.product]]),
   ];
   items.forEach(([name, n], i) => {
-    const x = 778 + (i % 3) * 100, y = 646 + Math.floor(i / 3) * 17;
-    text(ctx, name + ' x' + n, x, y, 13, n ? '#3d2a16' : '#b3a284', 'left', '800');
+    const x = 812 + (i % 3) * 88, y = 644 + Math.floor(i / 3) * 11.5;
+    text(ctx, name + ' x' + n, x, y, 11, n ? '#3d2a16' : '#b3a284', 'left', '800');
   });
   const sellBtn = buttons(farm)[2];
   ctx.fillStyle = '#4da33c'; rr(ctx, sellBtn.x, sellBtn.y, sellBtn.w, sellBtn.h, 12); ctx.fill();
@@ -510,7 +577,7 @@ function drawInventory(ctx, farm) {
   for (const id of Object.keys(farm.harvest)) value += farm.harvest[id] * sellPrice(farm, id);
   text(ctx, 'worth ' + value + 'c today', sellBtn.x + sellBtn.w / 2, sellBtn.y + 42, 15, '#eaffd8', 'center', '800');
   text(ctx, 'hoe • can' + (farm.upgrades.can ? ' wide' : '') +
-    (farm.upgrades.sprinkler ? ' • sprinkler' : ''),
+    (farm.upgrades.gates ? ' • gates' : ''),
     sellBtn.x + sellBtn.w / 2, 704, 12, '#6a543a', 'center', '800');
 }
 
@@ -525,56 +592,61 @@ function buyButton(ctx, farm, id, label) {
 function drawShop(ctx, farm) {
   ctx.fillStyle = 'rgba(40,26,12,0.45)'; ctx.fillRect(0, 0, W, H);
   panel(ctx, SHOP.x, SHOP.y, SHOP.w, SHOP.h, '#fff6df');
-  text(ctx, '🛒 Village shop', 206, 114, 30, '#3d2a16', 'left', '900');
-  text(ctx, '🪙 ' + farm.coins, 1010, 114, 24, '#b8860b', 'right', '900');
-  text(ctx, '✕', 1068, 114, 26, '#8a3226', 'center', '900');
-  text(ctx, 'Seeds — 8 crops, two per season; in-season sells +25%', 206, 142, 17, '#8a6a45', 'left', '800');
+  text(ctx, '🛒 Village shop', 84, 98, 30, '#3d2a16', 'left', '900');
+  text(ctx, '🪙 ' + farm.coins + ' coins', 1140, 98, 24, '#b8860b', 'right', '900');
+  text(ctx, '✕', 1194, 98, 26, '#8a3226', 'center', '900');
+  text(ctx, 'Seeds — 12 crops, 3 per season', 84, 130, 17, '#8a6a45', 'left', '900');
+  text(ctx, 'Animals — 6 species, produce daily', 476, 130, 17, '#8a6a45', 'left', '900');
+  text(ctx, 'Upgrades — 12 land, tool + know-how', 868, 130, 17, '#8a6a45', 'left', '900');
   CROPS.forEach((crop, i) => {
     const p = shopSeedPos(i);
-    cropIcon(ctx, crop, p.x + 24, p.y + 20, 0.85);
-    text(ctx, crop.name + ' seed', p.x + 52, p.y + 12, 18, '#3d2a16', 'left', '900');
-    text(ctx, crop.blurb + ' • ' + crop.days + 'd • ' + crop.season +
-      ' • sells ' + sellPrice(farm, crop.id) + 'c',
-      p.x + 52, p.y + 31, 13, '#8a6a45', 'left', '700');
+    cropIcon(ctx, crop, p.x + 20, p.y + 18, 0.8);
+    text(ctx, crop.name + ' seed', p.x + 44, p.y + 10, 17, '#3d2a16', 'left', '900');
+    text(ctx, crop.days + 'd • ' + crop.season + ' • sells ' +
+      sellPrice(farm, crop.id) + 'c • own x' + farm.seeds[crop.id],
+      p.x + 44, p.y + 28, 12, '#8a6a45', 'left', '700');
     buyButton(ctx, farm, 'buySeed' + i, 'Buy ' + seedCost(farm, crop) + 'c');
   });
-  text(ctx, 'Animals — produce every morning', 206, 356, 17, '#8a6a45', 'left', '800');
-  const animalIcon = { chicken: '🐔 ', goat: '🐐 ', cow: '🐄 ' };
+  const animalIcon = { chicken: '🐔 ', duck: '🦆 ', sheep: '🐑 ', goat: '🐐 ', pig: '🐷 ', cow: '🐄 ' };
   ANIMALS.forEach((a, i) => {
     const p = shopAnimalPos(i);
-    text(ctx, animalIcon[a.id] + a.name, p.x, p.y + 12, 18, '#3d2a16', 'left', '900');
-    text(ctx, a.product + ' ' + a.sell + 'c/day • own ' + farm.animals[a.id] + '/' + a.max,
-      p.x, p.y + 31, 13, '#8a6a45', 'left', '700');
+    text(ctx, animalIcon[a.id] + a.name, p.x, p.y + 12, 19, '#3d2a16', 'left', '900');
+    text(ctx, a.product + ' ' + a.sell + 'c/day • own ' + farm.animals[a.id] + '/' + animalCap(farm, a),
+      p.x, p.y + 34, 14, '#8a6a45', 'left', '700');
     buyButton(ctx, farm, 'buyAnimal' + i, 'Buy ' + a.cost + 'c');
   });
-  text(ctx, 'Upgrades — land, tools and farm know-how', 206, 448, 17, '#8a6a45', 'left', '800');
+  text(ctx, 'Calendar: Market Day +50% (D3),', 476, 552, 15, '#6a543a', 'left', '800');
+  text(ctx, 'Rain front free water (D6),', 476, 576, 15, '#6a543a', 'left', '800');
+  text(ctx, 'Harvest Festival sunflowers x2 (D10).', 476, 600, 15, '#6a543a', 'left', '800');
+  text(ctx, 'In-season crops sell +25%.', 476, 632, 15, '#6a543a', 'left', '800');
+  text(ctx, 'Goal: earn ' + GOAL_COINS + ' coins in 40 days.', 476, 656, 15, '#6a543a', 'left', '800');
   UPGRADES.forEach((u, i) => {
     const p = shopUpgradePos(i);
-    text(ctx, u.name, p.x, p.y + 12, 18, '#3d2a16', 'left', '900');
-    text(ctx, u.blurb, p.x, p.y + 31, 13, '#8a6a45', 'left', '700');
+    text(ctx, u.name, p.x, p.y + 10, 16, '#3d2a16', 'left', '900');
+    text(ctx, u.blurb, p.x, p.y + 28, 12, '#8a6a45', 'left', '700');
     buyButton(ctx, farm, 'buyUpgrade' + i, farm.upgrades[u.id] ? 'Owned' : 'Buy ' + u.cost + 'c');
   });
 }
 
 function drawSummary(ctx, farm) {
-  ctx.fillStyle = 'rgba(30,24,60,0.55)'; ctx.fillRect(0, 0, W, H);
-  // stars + moon
+  // light night tint only: the terraces, pen and basket stay visible
+  ctx.fillStyle = 'rgba(30,24,60,0.38)'; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = '#fff6c9';
   for (let i = 0; i < 60; i++) {
     ctx.beginPath();
-    ctx.arc((i * 211) % W, (i * 83) % 300, 2, 0, 7); ctx.fill();
+    ctx.arc((i * 211) % W, (i * 83) % 260, 2, 0, 7); ctx.fill();
   }
-  ctx.beginPath(); ctx.arc(1140, 110, 34, 0, 7); ctx.fill();
-  ctx.fillStyle = 'rgba(30,24,60,0.9)';
-  ctx.beginPath(); ctx.arc(1124, 100, 30, 0, 7); ctx.fill();
-  panel(ctx, 390, 170, 500, 380, '#fff6df');
-  text(ctx, '🌙 ' + farm.summary.title, 640, 218, 32, '#3d2a16', 'center', '900');
+  ctx.beginPath(); ctx.arc(1186, 150, 30, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(30,24,60,0.85)';
+  ctx.beginPath(); ctx.arc(1172, 141, 26, 0, 7); ctx.fill();
+  panel(ctx, 96, 186, 404, 352, '#fff6df');
+  text(ctx, '🌙 ' + farm.summary.title, 298, 222, 30, '#3d2a16', 'center', '900');
   farm.summary.lines.forEach((line, i) => {
-    text(ctx, line, 640, 268 + i * 32, 19, '#5c4633', 'center', '800');
+    text(ctx, line, 298, 262 + i * 29, 16, '#5c4633', 'center', '800');
   });
   const b = buttons(farm).find((x) => x.id === 'closeSummary');
   ctx.fillStyle = '#4da33c'; rr(ctx, b.x, b.y, b.w, b.h, 14); ctx.fill();
-  text(ctx, 'Start Day ' + farm.day + ' ☀', 640, b.y + 28, 22, '#fff', 'center', '900');
+  text(ctx, 'Start Day ' + farm.day + ' ☀', b.x + b.w / 2, b.y + 27, 21, '#fff', 'center', '900');
 }
 
 export function draw(ctx, farm, hover) {
