@@ -5,14 +5,22 @@ import { COLS, seasonOf, dayOfSeason, weatherOf, eventOf, cropById, sellPrice,
          maxEnergy, seedCost } from './world.js';
 
 export const W = 1280, H = 720;
-const FIELD = { x: 56, y: 238, pw: 94, ph: 66, gap: 8 };
+// Five stepped terraces: each row sits lower and further right than
+// the one above, so the field reads as a hillside cut into benches.
+const FIELD = { x: 52, y: 242, pw: 88, ph: 60, gap: 7, stepX: 20, stepY: 68 };
 export function plotRect(plot) {
   return {
-    x: FIELD.x + plot.col * (FIELD.pw + FIELD.gap),
-    y: FIELD.y + plot.row * (FIELD.ph + FIELD.gap),
+    x: FIELD.x + plot.row * FIELD.stepX + plot.col * (FIELD.pw + FIELD.gap),
+    y: FIELD.y + plot.row * FIELD.stepY,
     w: FIELD.pw, h: FIELD.ph,
   };
 }
+const terraceRect = (row) => ({
+  x: FIELD.x + row * FIELD.stepX - 16,
+  y: FIELD.y + row * FIELD.stepY - 9,
+  w: 8 * FIELD.pw + 7 * FIELD.gap + 32,
+  h: FIELD.ph + 20,
+});
 export function plotAt(farm, mx, my) {
   return farm.plots.find((p) => {
     const r = plotRect(p);
@@ -211,8 +219,59 @@ function drawCrop(ctx, plot, r, farm) {
   }
 }
 
+// Terrace benches with stone retaining walls, a spring pond at the
+// top, and a water channel that steps down from bench to bench:
+// a rill runs along each terrace lip, then drops to the one below.
+function drawTerraces(ctx, farm) {
+  for (let row = 4; row >= 0; row--) {
+    const t = terraceRect(row);
+    // earthen cliff face under the bench
+    ctx.fillStyle = ['#9c6b3d', '#96653a', '#8f5f36', '#885933', '#81532f'][row];
+    rr(ctx, t.x, t.y + 6, t.w, t.h, 12); ctx.fill();
+    // grassy bench top
+    ctx.fillStyle = row % 2 ? '#79bd4e' : '#83c455';
+    rr(ctx, t.x, t.y, t.w, t.h - 8, 12); ctx.fill();
+    // stone retaining wall along the front edge
+    for (let x = t.x + 8; x < t.x + t.w - 14; x += 26) {
+      ctx.fillStyle = (x / 26) % 2 ? '#a89a86' : '#97876f';
+      rr(ctx, x, t.y + t.h - 4, 22, 11, 5); ctx.fill();
+    }
+  }
+  // spring pond feeding the top terrace
+  ctx.fillStyle = '#5db9e8';
+  ctx.beginPath(); ctx.ellipse(98, 216, 40, 14, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#a8e0f7';
+  ctx.beginPath(); ctx.ellipse(86, 212, 18, 6, -0.2, 0, 7); ctx.fill();
+  text(ctx, 'spring', 98, 196, 14, '#eaf7ff', 'center', '900');
+  // channel: rill along each lip, waterfall drop at the left end
+  for (let row = 0; row < 5; row++) {
+    const t = terraceRect(row);
+    const y = t.y + 3;
+    ctx.strokeStyle = '#3f9fd8'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(t.x + 6, y); ctx.lineTo(t.x + t.w - 8, y); ctx.stroke();
+    ctx.strokeStyle = 'rgba(220,245,255,0.9)'; ctx.lineWidth = 2.5;
+    ctx.setLineDash([10, 16]);
+    ctx.lineDashOffset = -farm.time * 55;
+    ctx.beginPath(); ctx.moveTo(t.x + 6, y); ctx.lineTo(t.x + t.w - 8, y); ctx.stroke();
+    ctx.setLineDash([]);
+    if (row < 4) { // drop down to the next bench
+      const nx = terraceRect(row + 1).x + 6;
+      ctx.strokeStyle = '#3f9fd8'; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(t.x + 6, y); ctx.lineTo(nx, terraceRect(row + 1).y + 3); ctx.stroke();
+      ctx.strokeStyle = 'rgba(220,245,255,0.9)'; ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 10]); ctx.lineDashOffset = -farm.time * 70;
+      ctx.beginPath(); ctx.moveTo(t.x + 6, y); ctx.lineTo(nx, terraceRect(row + 1).y + 3); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(200,238,255,0.85)';
+      ctx.beginPath(); ctx.ellipse(nx + 4, terraceRect(row + 1).y + 6, 12, 4, 0, 0, 7); ctx.fill();
+    }
+  }
+}
+
 function drawField(ctx, farm, hover) {
-  text(ctx, 'Your field — click a plot: till, plant, water, harvest', 56, 218, 20, '#fffbe8', 'left', '900');
+  text(ctx, '5 terraces — water flows downhill: watering also wets the plot below',
+    168, 216, 19, '#fffbe8', 'left', '900');
+  drawTerraces(ctx, farm);
   for (const plot of farm.plots) {
     const r = plotRect(plot);
     if (plot.state === 'locked') {

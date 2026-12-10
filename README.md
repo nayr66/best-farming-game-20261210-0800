@@ -1,8 +1,10 @@
 # Sunpatch Hollow
 
 A cozy original farming game for the make.fun best-farming-game bounty.
-Eight crops (two per season), three animals, eight upgrades and a
-40-day year of four 10-day seasons.
+Five stepped terraces fed by a spring channel, eight crops (two per
+season), three animals, eight upgrades and a 40-day year of four
+10-day seasons. Water only flows downhill: watering a plot also wets
+the growing plot on the bench below it.
 
 ## How to play
 - Walk with WASD or the arrow keys; click anywhere to walk there.

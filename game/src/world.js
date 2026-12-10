@@ -125,14 +125,19 @@ export function workPlot(farm, plot, px, py) {
       return;
     }
     if (!spendEnergy(farm, 1)) return;
+    // Terraces: water only flows downhill, so watering a plot also
+    // wets the growing plot directly below it on the next bench.
+    const downhill = farm.plots.find((p) => p.col === plot.col &&
+      p.row === plot.row + 1 && p.state === 'growing' && !p.watered);
     const targets = farm.upgrades.can
       ? farm.plots.filter((p) => p.state === 'growing' && !p.watered &&
           Math.abs(p.col - plot.col) + Math.abs(p.row - plot.row) <= 1)
-      : [plot];
+      : [plot, ...(downhill ? [downhill] : [])];
     for (const p of targets) { p.watered = true; p.bounce = 1; }
     burst(farm, px, py - 16, '#6ec6ff', 12);
-    farm.message = 'Watered' + (targets.length > 1 ? ' ' + targets.length + ' plots' : '') +
-      '. Sleep (N) and it will grow.';
+    farm.message = 'Watered' + (targets.length > 1
+      ? ' ' + targets.length + ' plots — the channel carried it downhill'
+      : '') + '. Sleep (N) and it will grow.';
   }
 }
 

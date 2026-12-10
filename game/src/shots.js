@@ -34,7 +34,7 @@ export function applyShot(farm, name) {
     farm.farmer.x = 470; farm.farmer.y = 452; farm.farmer.dir = 1;
     farm.farmer.swing = 0.55;
     farm.selectedSeed = 2;
-    farm.message = 'Summer at Sunpatch Hollow — tomatoes ripe, festival in 2 days!';
+    farm.message = 'Summer on the terraces — channel running downhill, festival in 2 days!';
   } else if (name === 'play') {
     farm.day = 3; farm.coins = 74; farm.energy = 16; farm.earned = 46;
     farm.animals = { chicken: 3, goat: 1, cow: 0 };
