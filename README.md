@@ -1,18 +1,23 @@
 # Sunpatch Hollow
 
 A cozy original farming game for the make.fun best-farming-game bounty.
+Eight crops (two per season), three animals, eight upgrades and a
+40-day year of four 10-day seasons.
 
 ## How to play
 - Walk with WASD or the arrow keys; click anywhere to walk there.
 - Click a plot (or stand by it and press Space) to till, plant, water, then harvest.
-- Number keys 1-4 choose which seed to plant; the seed bar shows your inventory.
-- Press B for the village shop: seeds, chickens, cows and upgrades
-  (new field row, wide watering can, swift boots, sprinkler).
+- Number keys 1-8 choose which seed to plant; the seed bar shows your inventory.
+  The 8 crops are turnip, strawberry, tomato, sunflower, kale, pumpkin,
+  grape and snow pea, each with its own season, grow time and price.
+- Press B for the village shop: 8 seeds, 3 animals (chickens, goats and
+  cows) and 8 upgrades (new field row, wide watering can, swift boots,
+  sprinkler, seed club card, market basket, hearty breakfast, rich compost).
 - Press N or Sleep to end the day: watered crops grow, animals produce
-  eggs and milk, weather and calendar events roll on.
+  eggs, cheese and milk, weather and calendar events roll on.
 - Plan around the calendar: Market Day pays +50%, the rain front waters
   everything free, and Harvest Festival doubles sunflower prices.
-- In-season crops sell for +25%. Goal: earn 500 coins.
+- In-season crops sell for +25%. Goal: earn 500 coins in 40 days.
 - Energy limits each day to about twenty actions, so a day ends
   before it drags: till and plant in the morning, water, harvest,
   sell on market days, then sleep and watch everything grow.

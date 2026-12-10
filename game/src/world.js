@@ -13,7 +13,7 @@ export function dayOfSeason(day) {
   return ((day - 1) % DAYS_PER_SEASON) + 1;
 }
 export function weatherOf(day) {
-  if (dayOfSeason(day) === 5) return 'Rain';
+  if (dayOfSeason(day) === 6) return 'Rain';
   return WEATHERS[(day * 7 + 3) % WEATHERS.length];
 }
 export function eventOf(day) {
@@ -34,10 +34,11 @@ export function newFarm() {
   return {
     day: 1, coins: START_COINS, energy: START_ENERGY, earned: 0,
     plots,
-    seeds: { turnip: 6, tomato: 3, sunflower: 0, pumpkin: 0 },
-    harvest: { turnip: 0, tomato: 0, sunflower: 0, pumpkin: 0, Egg: 0, Milk: 0 },
-    animals: { chicken: 2, cow: 0 },
-    upgrades: { land: false, can: false, boots: false, sprinkler: false },
+    seeds: Object.fromEntries(CROPS.map((c) => [c.id, c.id === 'turnip' ? 6 : c.id === 'tomato' ? 3 : 0])),
+    harvest: Object.fromEntries([...CROPS.map((c) => [c.id, 0]),
+      ...ANIMALS.map((a) => [a.product, 0])]),
+    animals: Object.fromEntries(ANIMALS.map((a) => [a.id, a.id === 'chicken' ? 2 : 0])),
+    upgrades: Object.fromEntries(UPGRADES.map((u) => [u.id, false])),
     selectedSeed: 0, tool: 'hoe',
     farmer: { x: 330, y: 470, dir: 1, walk: 0, swing: 0, targetX: null, targetY: null },
     message: 'Click a grass plot to till it, then plant your seeds!',
@@ -47,6 +48,15 @@ export function newFarm() {
 }
 
 export function cropById(id) { return CROPS.find((c) => c.id === id); }
+
+// Hearty breakfast raises the daily energy cap from 20 to 28.
+export function maxEnergy(farm) {
+  return START_ENERGY + (farm.upgrades.hearty ? 8 : 0);
+}
+// Seed club card knocks 25% off every seed price.
+export function seedCost(farm, crop) {
+  return farm.upgrades.seedclub ? Math.ceil(crop.seedCost * 0.75) : crop.seedCost;
+}
 
 function spendEnergy(farm, n) {
   if (farm.energy < n) {
@@ -101,10 +111,11 @@ export function workPlot(farm, plot, px, py) {
     const crop = cropById(plot.crop);
     if (plot.age >= crop.days) {
       if (!spendEnergy(farm, 1)) return;
-      farm.harvest[crop.id]++;
+      const yieldN = farm.upgrades.compost ? 2 : 1; // rich compost: +1 extra
+      farm.harvest[crop.id] += yieldN;
       plot.state = 'tilled'; plot.crop = null; plot.age = 0; plot.watered = false;
       burst(farm, px, py - 10, crop.fruit, 14);
-      addFloater(farm, px, py - 34, '+1 ' + crop.name, '#fff7d6');
+      addFloater(farm, px, py - 34, '+' + yieldN + ' ' + crop.name, '#fff7d6');
       farm.message = 'Harvested ' + crop.name + '! Sell it from the shop (B).';
       return;
     }
@@ -133,6 +144,7 @@ export function sellPrice(farm, id) {
   if (crop && crop.season === seasonOf(farm.day)) price = Math.round(price * 1.25);
   if (ev && ev.name === 'Market Day') price = Math.round(price * 1.5);
   if (ev && ev.name === 'Harvest Festival' && id === 'sunflower') price *= 2;
+  if (farm.upgrades.basket) price = Math.round(price * 1.2); // market basket
   return price;
 }
 
@@ -155,8 +167,9 @@ export function sellAll(farm) {
 
 export function buySeed(farm, index) {
   const crop = CROPS[index];
-  if (farm.coins < crop.seedCost) { farm.message = 'Not enough coins for ' + crop.name + ' seed.'; return; }
-  farm.coins -= crop.seedCost; farm.seeds[crop.id]++;
+  const cost = seedCost(farm, crop);
+  if (farm.coins < cost) { farm.message = 'Not enough coins for ' + crop.name + ' seed.'; return; }
+  farm.coins -= cost; farm.seeds[crop.id]++;
   farm.message = 'Bought 1 ' + crop.name + ' seed.';
 }
 export function buyAnimal(farm, index) {
@@ -175,6 +188,7 @@ export function buyUpgrade(farm, index) {
   if (u.id === 'land') {
     for (const p of farm.plots) if (p.state === 'locked') p.state = 'grass';
   }
+  if (u.id === 'hearty') farm.energy += 8;
   farm.message = 'Upgrade bought: ' + u.name + ' — ' + u.blurb + '.';
 }
 
@@ -192,11 +206,17 @@ export function endDay(farm) {
     p.watered = false;
   }
   if (grew) lines.push(grew + ' crops grew' + (ripe ? ', ' + ripe + ' ready to harvest!' : '.'));
-  const eggs = farm.animals.chicken, milk = farm.animals.cow;
-  if (eggs) { farm.harvest.Egg += eggs; lines.push('Chickens laid ' + eggs + ' eggs.'); }
-  if (milk) { farm.harvest.Milk += milk; lines.push('Cows gave ' + milk + ' milk.'); }
+  const produce = {
+    chicken: (n) => 'Chickens laid ' + n + ' eggs.',
+    goat: (n) => 'Goats made ' + n + ' cheese.',
+    cow: (n) => 'Cows gave ' + n + ' milk.',
+  };
+  for (const a of ANIMALS) {
+    const n = farm.animals[a.id] || 0;
+    if (n) { farm.harvest[a.product] += n; lines.push(produce[a.id](n)); }
+  }
   farm.day++;
-  farm.energy = START_ENERGY;
+  farm.energy = maxEnergy(farm);
   const ev = eventOf(farm.day);
   lines.push('Day ' + farm.day + ' of ' + seasonOf(farm.day) + ' — ' + weatherOf(farm.day) + '.');
   if (ev) lines.push('Today: ' + ev.name + ' (' + ev.note + ').');
