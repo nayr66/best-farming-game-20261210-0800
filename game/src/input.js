@@ -1,6 +1,7 @@
 // Sunpatch Hollow — keyboard and mouse: walk, work plots, shop, sleep.
 import { plotAt, plotRect, buttons } from './render.js';
-import { workPlot, sellAll, buySeed, buyAnimal, buyUpgrade, endDay } from './world.js';
+import { workPlot, sellAll, buySeed, buyAnimal, buyUpgrade, craftGood,
+         fulfillOrder, endDay } from './world.js';
 
 export function attachInput(canvas, farm, toGameCoords) {
   const keys = new Set();
@@ -23,6 +24,8 @@ export function attachInput(canvas, farm, toGameCoords) {
       else if (b.id.startsWith('buySeed')) buySeed(farm, Number(b.id.slice(7)));
       else if (b.id.startsWith('buyAnimal')) buyAnimal(farm, Number(b.id.slice(9)));
       else if (b.id.startsWith('buyUpgrade')) buyUpgrade(farm, Number(b.id.slice(10)));
+      else if (b.id.startsWith('craftGood')) craftGood(farm, Number(b.id.slice(9)));
+      else if (b.id.startsWith('fillOrder')) fulfillOrder(farm, Number(b.id.slice(9)));
       return;
     }
     if (farm.panel || farm.summary) return;
@@ -41,7 +44,7 @@ export function attachInput(canvas, farm, toGameCoords) {
     const k = e.key.toLowerCase();
     keys.add(k);
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
-    const seedKeys = '1234567890-=';
+    const seedKeys = "1234567890-=[];'";
     if (seedKeys.includes(k)) farm.selectedSeed = seedKeys.indexOf(k);
     else if (k === 'b') farm.panel = farm.panel === 'shop' ? null : 'shop';
     else if (k === 'n' && !farm.summary) { farm.panel = null; endDay(farm); }

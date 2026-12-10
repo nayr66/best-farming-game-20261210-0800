@@ -1,7 +1,8 @@
 // Sunpatch Hollow — farm state and rules: plots, crops, animals,
 // money, energy, weather, calendar and the end-of-day loop.
-import { CROPS, ANIMALS, UPGRADES, SEASONS, DAYS_PER_SEASON, WEATHERS,
-         CALENDAR_EVENTS, GOAL_COINS, START_COINS, START_ENERGY } from './config.js';
+import { CROPS, ANIMALS, UPGRADES, ORDERS, GOODS, SEASONS, DAYS_PER_SEASON,
+         WEATHERS, CALENDAR_EVENTS, GOAL_COINS, START_COINS,
+         START_ENERGY } from './config.js';
 
 export const COLS = 8;
 export const ROWS = 5;
@@ -36,9 +37,11 @@ export function newFarm() {
     plots,
     seeds: Object.fromEntries(CROPS.map((c) => [c.id, c.id === 'turnip' ? 6 : c.id === 'carrot' ? 4 : c.id === 'tomato' ? 3 : 0])),
     harvest: Object.fromEntries([...CROPS.map((c) => [c.id, 0]),
-      ...ANIMALS.map((a) => [a.product, 0])]),
+      ...ANIMALS.map((a) => [a.product, 0]),
+      ...GOODS.map((g) => [g.id, 0])]),
     animals: Object.fromEntries(ANIMALS.map((a) => [a.id, a.id === 'chicken' ? 2 : a.id === 'duck' ? 1 : 0])),
     upgrades: Object.fromEntries(UPGRADES.map((u) => [u.id, false])),
+    ordersDone: Object.fromEntries(ORDERS.map((o) => [o.id, false])),
     selectedSeed: 0, tool: 'hoe',
     farmer: { x: 330, y: 470, dir: 1, walk: 0, swing: 0, targetX: null, targetY: null },
     message: 'Click a grass plot to till it, then plant your seeds!',
@@ -113,7 +116,7 @@ export function workPlot(farm, plot, px, py) {
       if (!farm.upgrades.sharptools && !spendEnergy(farm, 1)) return;
       // rich compost +1; bee hive +1 more on berry/vine crops
       const yieldN = 1 + (farm.upgrades.compost ? 1 : 0) +
-        (farm.upgrades.beehive && ['strawberry', 'tomato', 'grape'].includes(crop.id) ? 1 : 0);
+        (farm.upgrades.beehive && ['strawberry', 'tomato', 'grape', 'apple', 'pepper'].includes(crop.id) ? 1 : 0);
       farm.harvest[crop.id] += yieldN;
       plot.state = 'tilled'; plot.crop = null; plot.age = 0; plot.watered = false;
       burst(farm, px, py - 10, crop.fruit, 14);
@@ -129,7 +132,8 @@ export function workPlot(farm, plot, px, py) {
     if (!spendEnergy(farm, 1)) return;
     // Terraces: water only flows downhill, so watering a plot also
     // wets the growing plot directly below it on the next bench.
-    const reach = farm.upgrades.gates ? 2 : 1; // channel gates: 2 benches down
+    // channel gates: 2 benches down; waterwheel: every bench below
+    const reach = farm.upgrades.waterwheel ? 4 : farm.upgrades.gates ? 2 : 1;
     const downhill = farm.plots.filter((p) => p.col === plot.col &&
       p.row > plot.row && p.row <= plot.row + reach &&
       p.state === 'growing' && !p.watered);
@@ -146,12 +150,24 @@ export function workPlot(farm, plot, px, py) {
   }
 }
 
+export function itemName(id) {
+  const crop = cropById(id);
+  if (crop) return crop.name;
+  const good = GOODS.find((g) => g.id === id);
+  return good ? good.name : id;
+}
+
 export function sellPrice(farm, id) {
   const crop = cropById(id);
-  let price = crop ? crop.sell
+  const good = GOODS.find((g) => g.id === id);
+  let price = crop ? crop.sell : good ? good.sell
     : (ANIMALS.find((a) => a.product === id) || {}).sell || 0;
   const ev = eventOf(farm.day);
-  if (crop && crop.season === seasonOf(farm.day)) price = Math.round(price * 1.25);
+  // glass greenhouse: every crop counts as in-season, all year
+  if (crop && (crop.season === seasonOf(farm.day) || farm.upgrades.greenhouse)) {
+    price = Math.round(price * 1.25);
+  }
+  if (good && farm.upgrades.kitchen) price = Math.round(price * 1.5);
   if (ev && ev.name === 'Market Day') price = Math.round(price * 1.5);
   if (ev && ev.name === 'Harvest Festival' && id === 'sunflower') price *= 2;
   if (farm.upgrades.basket) price = Math.round(price * 1.2); // market basket
@@ -203,6 +219,53 @@ export function buyUpgrade(farm, index) {
   }
   if (u.id === 'hearty') farm.energy += 8;
   farm.message = 'Upgrade bought: ' + u.name + ' — ' + u.blurb + '.';
+}
+
+// Kitchen: turn two harvest items into one good worth more sold.
+export function craftGood(farm, index) {
+  const good = GOODS[index];
+  const need = {};
+  for (const id of good.needs) need[id] = (need[id] || 0) + 1;
+  for (const [id, n] of Object.entries(need)) {
+    if ((farm.harvest[id] || 0) < n) {
+      farm.message = 'Need ' + n + ' ' + itemName(id) + ' for ' + good.name + '.';
+      return;
+    }
+  }
+  for (const [id, n] of Object.entries(need)) farm.harvest[id] -= n;
+  farm.harvest[good.id]++;
+  farm.message = 'Crafted ' + good.name + ' — sells for ' +
+    sellPrice(farm, good.id) + 'c.';
+  addFloater(farm, 640, 150, '+1 ' + good.name, '#ffd94d');
+}
+
+// Village orders: deliver the named harvest for its coin reward;
+// the contracts board upgrade raises every reward by half.
+export function orderReward(farm, order) {
+  return farm.upgrades.contracts ? Math.round(order.reward * 1.5) : order.reward;
+}
+export function fulfillOrder(farm, index) {
+  const order = ORDERS[index];
+  if (farm.ordersDone[order.id]) {
+    farm.message = order.buyer + "'s order is already filled.";
+    return;
+  }
+  if ((farm.harvest[order.item] || 0) < order.qty) {
+    farm.message = order.buyer + ' wants ' + order.qty + ' ' +
+      itemName(order.item) + ' — you have ' + (farm.harvest[order.item] || 0) + '.';
+    return;
+  }
+  farm.harvest[order.item] -= order.qty;
+  farm.ordersDone[order.id] = true;
+  const reward = orderReward(farm, order);
+  farm.coins += reward; farm.earned += reward;
+  farm.message = 'Order filled for ' + order.buyer + ': +' + reward + ' coins!';
+  addFloater(farm, 640, 120, '+' + reward + ' coins', '#ffd94d');
+  if (farm.earned >= GOAL_COINS && !farm.won) {
+    farm.won = true;
+    farm.toast = 'Goal reached — Sunpatch Hollow is thriving! Keep farming.';
+    farm.toastT = 6;
+  }
 }
 
 // Sleep: crops grow if watered, animals produce, weather + calendar roll on.
