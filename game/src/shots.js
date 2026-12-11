@@ -48,7 +48,7 @@ export function applyShot(farm, name) {
     for (const id of ['land', 'can', 'boots', 'seedclub', 'compost',
                       'hearty', 'gates', 'beehive', 'kitchen',
                       'contracts']) farm.upgrades[id] = true;
-    farm.ordersDone.o2 = true;
+    farm.ordersDone.o2 = true; farm.forgeTier = 2;
     farm.ledger = { goodsCrafted: 6, ordersFilled: 1, cropsHarvested: 74,
                     rotationBonuses: 7 };
     stockEverything(farm, 3, 1);
@@ -56,7 +56,7 @@ export function applyShot(farm, name) {
     farm.farmer.x = 470; farm.farmer.y = 452; farm.farmer.dir = 1;
     farm.farmer.swing = 0.55;
     farm.selectedSeed = 3;
-    farm.message = 'Summer terraces — gravity sluice running downhill, festival in 2 days!';
+    farm.message = 'Summer terraces — delta canal fanning downhill, forge tier 2, festival in 2 days!';
     if (name === 'shop') {
       farm.panel = 'shop';
       farm.message = 'Plan ahead: festival sunflowers, market-day harvests.';
@@ -77,7 +77,7 @@ export function applyShot(farm, name) {
           'Animals: +2 Feather, +1 Fur.',
           'Day 19 • Summer 9/10 — Sunny.',
           'Tomorrow: Harvest Festival (sunflowers x2).',
-          'Ledger: orders 1/9 • crafted 6 • rotation +7.',
+          'Ledger: orders 1/9 • crafted 6 • forge tier 2/3.',
         ],
       };
       farm.message = 'Sleep well — tomorrow the festival buyers arrive.';
@@ -89,7 +89,7 @@ export function applyShot(farm, name) {
                       'compost', 'gates', 'sharptools', 'bigpen',
                       'waterwheel', 'greenhouse', 'kitchen',
                       'contracts']) farm.upgrades[id] = true;
-    farm.ordersDone.o2 = true; farm.ordersDone.o5 = true;
+    farm.ordersDone.o2 = true; farm.ordersDone.o5 = true; farm.forgeTier = 3;
     farm.ledger = { goodsCrafted: 9, ordersFilled: 2, cropsHarvested: 118,
                     rotationBonuses: 11 };
     stockEverything(farm, 2, 2);
@@ -97,7 +97,7 @@ export function applyShot(farm, name) {
     farm.farmer.x = 560; farm.farmer.y = 470; farm.farmer.dir = 1;
     farm.farmer.swing = 0.6;
     farm.selectedSeed = 6;
-    farm.message = 'Autumn harvest — pumpkins ripe, festival in 2 days!';
+    farm.message = 'Autumn harvest — heirloom grapes ripe, Master forge lit, festival in 2 days!';
   }
   return farm;
 }

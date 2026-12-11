@@ -3,6 +3,12 @@
 import { CROPS, ANIMALS, UPGRADES, ORDERS, GOODS, SEASONS, DAYS_PER_SEASON,
          WEATHERS, CALENDAR_EVENTS, GROWTH_STAGES, GOAL_COINS, START_COINS,
          START_ENERGY } from './config.js';
+import { forgeTier, forgeGoodsBonus } from './forge.js';
+import { isHeirloom, heirloomPriceBonus, heirloomYieldBonus } from './heirloom.js';
+import { deltaTargets } from './canal.js';
+
+export { buyForge, forgeTier } from './forge.js';
+export { isHeirloom } from './heirloom.js';
 
 export const COLS = 8;
 export const ROWS = 5;
@@ -46,6 +52,7 @@ export function newFarm() {
     // Farm ledger counters, shown on the calendar panel and in the shop.
     ledger: { goodsCrafted: 0, ordersFilled: 0, cropsHarvested: 0,
               rotationBonuses: 0 },
+    forgeTier: 0, // 3-tier artisan forge chain, bought in order
     selectedSeed: 0, tool: 'hoe',
     farmer: { x: 330, y: 470, dir: 1, walk: 0, swing: 0, targetX: null, targetY: null },
     message: 'Click a grass plot to till it, then plant your seeds!',
@@ -135,7 +142,7 @@ export function workPlot(farm, plot, px, py) {
       if (!farm.upgrades.sharptools && !spendEnergy(farm, 1)) return;
       // rich compost +1; bee hive +1 more on berry/vine crops
       const yieldN = 1 + (farm.upgrades.compost ? 1 : 0) +
-        (plot.rotated ? 1 : 0) +
+        (plot.rotated ? 1 : 0) + heirloomYieldBonus(crop) +
         (farm.upgrades.beehive && ['strawberry', 'tomato', 'grape', 'apple', 'pepper'].includes(crop.id) ? 1 : 0);
       farm.harvest[crop.id] += yieldN;
       farm.ledger.cropsHarvested += yieldN;
@@ -144,7 +151,7 @@ export function workPlot(farm, plot, px, py) {
       plot.state = 'tilled'; plot.crop = null; plot.age = 0; plot.watered = false;
       burst(farm, px, py - 10, crop.fruit, 14);
       addFloater(farm, px, py - 34, '+' + yieldN + ' ' + crop.name, '#fff7d6');
-      farm.message = 'Harvested ' + crop.name + '! Sell it from the shop (B).';
+      farm.message = 'Harvested ' + crop.name + (isHeirloom(crop) ? ' (heirloom +1)' : '') + '! Sell it from the shop (B).';
       return;
     }
     if (plot.watered) {
@@ -164,11 +171,13 @@ export function workPlot(farm, plot, px, py) {
       ? farm.plots.filter((p) => p.state === 'growing' && !p.watered &&
           Math.abs(p.col - plot.col) + Math.abs(p.row - plot.row) <= 1)
       : [];
-    const targets = [...new Set([plot, ...downhill, ...wide])];
+    // delta canal: branches fan sideways as the water drops a bench
+    const delta = deltaTargets(farm, plot);
+    const targets = [...new Set([plot, ...downhill, ...delta, ...wide])];
     for (const p of targets) { p.watered = true; p.bounce = 1; }
     burst(farm, px, py - 16, '#6ec6ff', 12);
     farm.message = 'Watered' + (targets.length > 1
-      ? ' ' + targets.length + ' plots — the channel carried it downhill'
+      ? ' ' + targets.length + ' plots — delta canal fanned it downhill'
       : '') + '. Sleep (N) and it will grow.';
   }
 }
@@ -190,7 +199,9 @@ export function sellPrice(farm, id) {
   if (crop && (crop.season === seasonOf(farm.day) || farm.upgrades.greenhouse)) {
     price = Math.round(price * 1.25);
   }
+  if (crop) price = Math.round(price * heirloomPriceBonus(crop)); // heirloom +50%
   if (good && farm.upgrades.kitchen) price = Math.round(price * 1.5);
+  if (good) price = Math.round(price * forgeGoodsBonus(farm)); // forge tier bonus
   if (ev && ev.name === 'Market Day') price = Math.round(price * 1.5);
   if (ev && ev.name === 'Harvest Festival' && id === 'sunflower') price *= 2;
   if (farm.upgrades.basket) price = Math.round(price * 1.2); // market basket
@@ -256,10 +267,11 @@ export function craftGood(farm, index) {
     }
   }
   for (const [id, n] of Object.entries(need)) farm.harvest[id] -= n;
-  farm.harvest[good.id]++;
-  farm.ledger.goodsCrafted++;
-  farm.message = 'Crafted ' + good.name + ' — sells for ' +
-    sellPrice(farm, good.id) + 'c.';
+  const crafted = forgeTier(farm) >= 3 ? 2 : 1; // Master forge: +1 bonus good
+  farm.harvest[good.id] += crafted;
+  farm.ledger.goodsCrafted += crafted;
+  farm.message = 'Crafted ' + good.name + (crafted > 1 ? ' x2 (Master forge bonus)' : '') +
+    ' — sells for ' + sellPrice(farm, good.id) + 'c.';
   addFloater(farm, 640, 150, '+1 ' + good.name, '#ffd94d');
 }
 

@@ -1,6 +1,6 @@
 // Sunpatch Hollow — keyboard and mouse: walk, work plots, shop, sleep.
 import { plotAt, plotRect, buttons } from './render.js';
-import { workPlot, sellAll, buySeed, buyAnimal, buyUpgrade, craftGood,
+import { workPlot, sellAll, buySeed, buyAnimal, buyUpgrade, buyForge, craftGood,
          fulfillOrder, endDay } from './world.js';
 
 export function attachInput(canvas, farm, toGameCoords) {
@@ -24,6 +24,7 @@ export function attachInput(canvas, farm, toGameCoords) {
       else if (b.id.startsWith('buySeed')) buySeed(farm, Number(b.id.slice(7)));
       else if (b.id.startsWith('buyAnimal')) buyAnimal(farm, Number(b.id.slice(9)));
       else if (b.id.startsWith('buyUpgrade')) buyUpgrade(farm, Number(b.id.slice(10)));
+      else if (b.id === 'buyForge') buyForge(farm);
       else if (b.id.startsWith('craftGood')) craftGood(farm, Number(b.id.slice(9)));
       else if (b.id.startsWith('fillOrder')) fulfillOrder(farm, Number(b.id.slice(9)));
       return;

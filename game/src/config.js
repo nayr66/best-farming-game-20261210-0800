@@ -1,6 +1,7 @@
 // SUNPATCH HOLLOW — crop, animal, upgrade and calendar tables.
 // One clear job: the numbers and names the rest of the game reads.
-// Sixteen crops (four per season), eight animals, sixteen upgrades,
+// Sixteen crops (four per season, one heirloom per season: strawberry,
+// sunflower, grape, snow pea), eight animals, sixteen upgrades,
 // nine village orders, six kitchen goods and a 40-day year:
 // 4 seasons of 10 days each, on 5 terraces / 40 plots.
 
@@ -8,7 +9,7 @@ export const CROPS = [
   { id: 'turnip',     name: 'Turnip',     short: 'Turnip', seedCost: 4,  sell: 11, days: 2, season: 'Spring',
     leaf: '#4da33c', fruit: '#f3ead8', accent: '#b678d8', blurb: 'fast + cheap' },
   { id: 'strawberry', name: 'Strawberry', short: 'Strawb.', seedCost: 6,  sell: 16, days: 3, season: 'Spring',
-    leaf: '#2e8b57', fruit: '#ff4d6d', accent: '#ffd1dc', blurb: 'sweet + quick' },
+    leaf: '#2e8b57', fruit: '#ff4d6d', accent: '#ffd1dc', heirloom: true, blurb: 'sweet + quick' },
   { id: 'carrot',     name: 'Carrot',     short: 'Carrot', seedCost: 5,  sell: 14, days: 3, season: 'Spring',
     leaf: '#57a639', fruit: '#f07d18', accent: '#ffd9a0', blurb: 'crunchy rows' },
   { id: 'lettuce',    name: 'Lettuce',    short: 'Lettuce', seedCost: 5, sell: 15, days: 2, season: 'Spring',
@@ -16,7 +17,7 @@ export const CROPS = [
   { id: 'tomato',     name: 'Tomato',     short: 'Tomato', seedCost: 8,  sell: 24, days: 3, season: 'Summer',
     leaf: '#2f7d32', fruit: '#e23b2e', accent: '#ff8a5c', blurb: 'steady earner' },
   { id: 'sunflower',  name: 'Sunflower',  short: 'Sunfl.', seedCost: 12, sell: 38, days: 4, season: 'Summer',
-    leaf: '#3c8a3f', fruit: '#ffc93c', accent: '#8a5a2b', blurb: 'festival favourite' },
+    leaf: '#3c8a3f', fruit: '#ffc93c', accent: '#8a5a2b', heirloom: true, blurb: 'festival favourite' },
   { id: 'corn',       name: 'Corn',       short: 'Corn',   seedCost: 10, sell: 34, days: 5, season: 'Summer',
     leaf: '#6aa84f', fruit: '#ffd94d', accent: '#fff3a0', blurb: 'tall + golden' },
   { id: 'pepper',     name: 'Pepper',     short: 'Pepper', seedCost: 11, sell: 36, days: 4, season: 'Summer',
@@ -24,7 +25,7 @@ export const CROPS = [
   { id: 'pumpkin',    name: 'Pumpkin',    short: 'Pumpk.', seedCost: 18, sell: 64, days: 5, season: 'Autumn',
     leaf: '#357a38', fruit: '#f07d18', accent: '#5c8a2e', blurb: 'slow, big money' },
   { id: 'grape',      name: 'Grape',      short: 'Grape',  seedCost: 22, sell: 80, days: 6, season: 'Autumn',
-    leaf: '#5b8c3e', fruit: '#7b2d8b', accent: '#c77dff', blurb: 'vineyard patience' },
+    leaf: '#5b8c3e', fruit: '#7b2d8b', accent: '#c77dff', heirloom: true, blurb: 'vineyard patience' },
   { id: 'beet',       name: 'Beet',       short: 'Beet',   seedCost: 9,  sell: 30, days: 4, season: 'Autumn',
     leaf: '#7a9a3a', fruit: '#a4133c', accent: '#ff8fab', blurb: 'deep red roots' },
   { id: 'apple',      name: 'Apple',      short: 'Apple',  seedCost: 20, sell: 72, days: 6, season: 'Autumn',
@@ -32,7 +33,7 @@ export const CROPS = [
   { id: 'kale',       name: 'Kale',       short: 'Kale',   seedCost: 14, sell: 42, days: 4, season: 'Winter',
     leaf: '#1f6f5b', fruit: '#9be15d', accent: '#e0f7fa', blurb: 'frost-hardy greens' },
   { id: 'snowpea',    name: 'Snow pea',   short: 'Snowpea', seedCost: 26, sell: 96, days: 7, season: 'Winter',
-    leaf: '#4a7c9b', fruit: '#b8e6ff', accent: '#ffffff', blurb: 'slow winter gold' },
+    leaf: '#4a7c9b', fruit: '#b8e6ff', accent: '#ffffff', heirloom: true, blurb: 'slow winter gold' },
   { id: 'cauliflower', name: 'Cauliflower', short: 'Caulif.', seedCost: 16, sell: 58, days: 6, season: 'Winter',
     leaf: '#4e9a51', fruit: '#fff8e7', accent: '#ffe9a8', blurb: 'snowy heads' },
   { id: 'cabbage',    name: 'Cabbage',    short: 'Cabbage', seedCost: 13, sell: 46, days: 5, season: 'Winter',

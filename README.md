@@ -1,15 +1,17 @@
 # SUNPATCH HOLLOW — Terraced Artisan Farm
 
 A cozy original farming game for the make.fun best-farming-game bounty.
-Five stepped terraces fed by a spring gravity sluice and waterwheel,
-sixteen crops (four per season) growing through five visible stages
-(Seed, Sprout, Growing, Budding, Ripe), crop rotation that pays +1
-yield when a plot grows a different crop than last time, eight
-labelled animal species, sixteen upgrades, nine village orders, six
-artisan kitchen goods, a farm ledger tracking earnings, orders filled,
-goods crafted and rotation bonuses, and a 40-day year of four 10-day
-seasons. Water only flows downhill through the sluice gates: watering
-a plot also wets the growing plot on the bench below it, channel
+Five stepped terraces fed by a spring delta canal and gravity sluice,
+sixteen crops (four per season, one heirloom per season) growing
+through five visible stages (Seed, Sprout, Growing, Budding, Ripe),
+crop rotation that pays +1 yield when a plot grows a different crop
+than last time, eight labelled animal species, sixteen upgrades, a
+3-tier artisan forge chain (Stone, Iron, Master), nine village
+orders, six artisan kitchen goods, a farm ledger tracking earnings,
+orders filled, goods crafted, rotation bonuses and forge tier, and a
+40-day year of four 10-day seasons. Water only flows downhill: the
+delta canal branches sideways as it drops, so watering a plot also
+wets the plots below and diagonally below on the next bench, channel
 gates carry it two benches down, and the waterwheel wets every
 terrace below.
 
@@ -20,7 +22,9 @@ terrace below.
   your numbered inventory of all 16 crops: turnip, strawberry, carrot,
   lettuce, tomato, sunflower, corn, pepper, pumpkin, grape, beet, apple,
   kale, snow pea, cauliflower and cabbage, each with its own season,
-  grow time and price.
+  grow time and price. Four are heirloom crops (strawberry, sunflower,
+  grape, snow pea — gold H badge in the seed bar, shop and field):
+  heirloom harvests sell for +50% and yield one extra.
 - Press B for the village shop: 16 seeds, 8 animals (hens, ducks,
   sheep, goats, pigs, cows, geese and rabbits — labelled with live
   counts in the pen — giving eggs, duck eggs, wool, cheese, truffles,
@@ -30,15 +34,18 @@ terrace below.
   field rows, wide watering can, swift boots, sprinkler, seed club
   card, market basket, hearty breakfast, rich compost, channel gates,
   bee hive, sharp tools, bigger pen, waterwheel, glass greenhouse,
-  farm kitchen and contracts board) and 9 village orders to deliver
-  named harvests for coin rewards.
+  farm kitchen and contracts board), the 3-tier forge strip (Stone
+  forge: artisan goods +25%; Iron forge: goods +50%; Master forge:
+  goods sell x2 and crafting makes a bonus second good — tiers are
+  bought in order) and 9 village orders to deliver named harvests
+  for coin rewards.
 - Press N or Sleep to end the day: watered crops grow, animals produce,
   weather and calendar events roll on.
 - Plan around the calendar panel, which names the next five days in
   full: Market Day pays +50%, the rain front waters everything free,
   and Harvest Festival doubles sunflower prices. The farm ledger
   under it tracks earned coins, orders filled, goods crafted, crops
-  harvested and rotation bonuses.
+  harvested, rotation bonuses and forge tier.
 - Every crop passes five growth stages — Seed, Sprout, Growing,
   Budding, Ripe — named in the on-screen legend. Rotate crops: a plot
   planted with a different crop than it grew last time carries an
@@ -57,8 +64,12 @@ terrace below.
 Hand in with `mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts`.
 
 ## Source layout
+Nine ES modules, one job each:
 - game/src/config.js — crops, animals, upgrades, orders, goods, calendar tables
 - game/src/world.js — farm state and rules, kitchen, orders, end-of-day loop
+- game/src/forge.js — 3-tier artisan forge chain: tiers, costs, bonuses
+- game/src/heirloom.js — heirloom seed trait: price and yield bonuses
+- game/src/canal.js — delta canal irrigation: where water fans downhill
 - game/src/render.js — all drawing: field, farmer, animals, HUD, shop
 - game/src/input.js — keyboard and mouse
 - game/src/shots.js — screenshot preset states

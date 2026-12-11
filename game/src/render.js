@@ -2,6 +2,8 @@
 // farmer with swinging tool, animals, HUD, inventory and shop panels.
 import { CROPS, ANIMALS, UPGRADES, ORDERS, GOODS, GROWTH_STAGES,
          GOAL_COINS } from './config.js';
+import { FORGE_TIERS, forgeTier, nextForgeTier } from './forge.js';
+import { isHeirloom } from './heirloom.js';
 import { COLS, seasonOf, dayOfSeason, weatherOf, eventOf, cropById, sellPrice,
          maxEnergy, seedCost, animalCap, itemName, orderReward,
          stageOf } from './world.js';
@@ -33,11 +35,11 @@ export function plotAt(farm, mx, my) {
 // goods, 16 upgrades and 9 village orders all fit the 1280x720
 // screen at once. Shared by buttons() and drawShop().
 const SHOP = { x: 40, y: 56, w: 1200, h: 648 };
-const shopSeedPos = (i) => ({ x: 64, y: 146 + i * 33 });
-const shopAnimalPos = (i) => ({ x: 356, y: 146 + i * 40 });
-const shopGoodPos = (i) => ({ x: 356, y: 496 + i * 31 });
-const shopUpgradePos = (i) => ({ x: 648, y: 146 + i * 33 });
-const shopOrderPos = (i) => ({ x: 940, y: 146 + i * 57 });
+const shopSeedPos = (i) => ({ x: 64, y: 146 + i * 30 });
+const shopAnimalPos = (i) => ({ x: 356, y: 146 + i * 38 });
+const shopGoodPos = (i) => ({ x: 356, y: 472 + i * 29 });
+const shopUpgradePos = (i) => ({ x: 648, y: 146 + i * 30 });
+const shopOrderPos = (i) => ({ x: 940, y: 146 + i * 54 });
 
 // Clickable UI rectangles, shared with input.js.
 export function buttons(farm) {
@@ -60,6 +62,7 @@ export function buttons(farm) {
       list.push({ id: 'buyUpgrade' + i, x: p.x + 208, y: p.y, w: 68, h: 28 }); });
     ORDERS.forEach((o, i) => { const p = shopOrderPos(i);
       list.push({ id: 'fillOrder' + i, x: p.x + 196, y: p.y + 8, w: 80, h: 34 }); });
+    list.push({ id: 'buyForge', x: 1088, y: 646, w: 148, h: 32 });
     list.push({ id: 'closeShop', x: 1184, y: 66, w: 44, h: 40 });
   }
   if (farm.summary) list.push({ id: 'closeSummary', x: 128, y: 462, w: 340, h: 52 });
@@ -334,7 +337,7 @@ function drawTerraces(ctx, farm) {
   ctx.beginPath(); ctx.ellipse(98, 216, 40, 14, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#a8e0f7';
   ctx.beginPath(); ctx.ellipse(86, 212, 18, 6, -0.2, 0, 7); ctx.fill();
-  text(ctx, 'spring sluice', 98, 216, 13, '#0d4a66', 'center', '900');
+  text(ctx, 'delta canal', 98, 216, 13, '#0d4a66', 'center', '900');
   // channel: rill along each lip, waterfall drop at the left end
   for (let row = 0; row < 5; row++) {
     const t = terraceRect(row);
@@ -356,6 +359,14 @@ function drawTerraces(ctx, farm) {
       ctx.setLineDash([]);
       ctx.fillStyle = 'rgba(200,238,255,0.85)';
       ctx.beginPath(); ctx.ellipse(nx + 4, terraceRect(row + 1).y + 6, 12, 4, 0, 0, 7); ctx.fill();
+      // delta branches: the drop fans sideways to the plots below-left
+      // and below-right, matching the watering rule in canal.js
+      ctx.strokeStyle = 'rgba(63,159,216,0.85)'; ctx.lineWidth = 4;
+      for (const dx of [70, 150]) {
+        ctx.beginPath(); ctx.moveTo(t.x + 6, y);
+        ctx.quadraticCurveTo(t.x + dx * 0.5, y + 26, t.x + dx, terraceRect(row + 1).y + 3);
+        ctx.stroke();
+      }
       // wooden sluice gate where the channel drops a bench
       ctx.fillStyle = '#8a5a33';
       rr(ctx, t.x - 2, y - 9, 16, 18, 3); ctx.fill();
@@ -399,6 +410,11 @@ function drawField(ctx, farm, hover) {
       }
       if (plot.state === 'growing') drawCrop(ctx, plot, r, farm);
       if (plot.watered) text(ctx, '💧', r.x + 15, r.y + r.h - 13, 15, '#bfe6ff', 'center');
+      if (plot.state === 'growing' && isHeirloom(cropById(plot.crop))) {
+        ctx.fillStyle = '#b8860b'; ctx.beginPath();
+        ctx.arc(r.x + r.w - 30, r.y + 12, 9, 0, 7); ctx.fill();
+        text(ctx, 'H', r.x + r.w - 30, r.y + 13, 11, '#fffbe8', 'center', '900');
+      }
       if (plot.state === 'growing' && plot.rotated) {
         ctx.fillStyle = '#2f7d32'; rr(ctx, r.x + 4, r.y + 4, 34, 16, 8); ctx.fill();
         text(ctx, 'R +1', r.x + 21, r.y + 13, 11, '#eaffd8', 'center', '900');
@@ -411,7 +427,7 @@ function drawField(ctx, farm, hover) {
   }
   ctx.fillStyle = 'rgba(58,38,18,0.72)';
   rr(ctx, 160, 210, 664, 28, 14); ctx.fill();
-  text(ctx, '5 terraces — gravity sluice: water flows downhill, wets the plot below',
+  text(ctx, '5 terraces — delta canal sluice: water fans downhill to plots below',
     492, 225, 17, '#fffbe8', 'center', '900');
 }
 
@@ -591,8 +607,9 @@ function drawCalendar(ctx, farm) {
   text(ctx, 'Ledger — earned ' + farm.earned + 'c • orders ' +
     farm.ledger.ordersFilled + '/9 • crafted ' + farm.ledger.goodsCrafted,
     916, 582, 13.5, '#4a3418', 'left', '900');
-  text(ctx, 'Rotation bonuses +' + farm.ledger.rotationBonuses +
-    ' • crops harvested ' + farm.ledger.cropsHarvested,
+  text(ctx, 'Rotation +' + farm.ledger.rotationBonuses +
+    ' • harvested ' + farm.ledger.cropsHarvested +
+    ' • Forge tier ' + forgeTier(farm) + '/3',
     916, 598, 13, '#6a543a', 'left', '800');
 }
 
@@ -600,7 +617,8 @@ function drawHud(ctx, farm) {
   ctx.fillStyle = 'rgba(58,38,18,0.92)'; ctx.fillRect(0, 0, W, 88);
   ctx.fillStyle = '#ffd94d'; ctx.fillRect(0, 88, W, 4);
   text(ctx, '🌻 SUNPATCH HOLLOW', 28, 25, 27, '#fff6df', 'left', '900');
-  text(ctx, 'Terraced artisan farm • gravity sluice', 28, 49, 14, '#ffd94d', 'left', '900');
+  text(ctx, 'Terraced artisan farm • delta canal sluice • forge tier ' +
+    forgeTier(farm) + '/3', 28, 49, 14, '#ffd94d', 'left', '900');
   const ev = eventOf(farm.day);
   text(ctx, 'Day ' + farm.day + ' • ' + seasonOf(farm.day) + ' ' + dayOfSeason(farm.day) +
     '/10 • ' + weatherOf(farm.day) + (ev ? ' • ' + ev.name : ''),
@@ -649,7 +667,7 @@ function cropIcon(ctx, crop, x, y, s) {
 
 function drawInventory(ctx, farm) {
   panel(ctx, 40, 612, 1200, 100, 'rgba(255,246,223,0.97)');
-  text(ctx, 'Seeds — 16 crops, 4 per season', 48, 626, 15, '#8a6a45', 'left', '900');
+  text(ctx, 'Seeds — 16 crops, 4 per season • H = heirloom (+50% sell, +1 yield)', 48, 626, 15, '#8a6a45', 'left', '900');
   CROPS.forEach((crop, i) => {
     const x = 48 + i * 50, y = 636;
     ctx.fillStyle = farm.selectedSeed === i ? '#ffe9a8' : '#fffdf4';
@@ -658,6 +676,11 @@ function drawInventory(ctx, farm) {
     ctx.lineWidth = farm.selectedSeed === i ? 4 : 2; ctx.stroke();
     cropIcon(ctx, crop, x + 23, y + 19, 0.62);
     text(ctx, String(i + 1), x + 8, y + 9, 10, '#b8860b', 'center', '900');
+    if (isHeirloom(crop)) {
+      ctx.fillStyle = '#b8860b'; ctx.beginPath();
+      ctx.arc(x + 38, y + 9, 8, 0, 7); ctx.fill();
+      text(ctx, 'H', x + 38, y + 10, 10, '#fffbe8', 'center', '900');
+    }
     text(ctx, crop.short, x + 23, y + 42, 9.5, '#3d2a16', 'center', '900');
     text(ctx, 'x' + farm.seeds[crop.id] + ' • ' + crop.days + 'd', x + 23, y + 58, 10, '#6a7a4a', 'center', '800');
   });
@@ -694,10 +717,10 @@ function buyButton(ctx, farm, id, label) {
 function drawShop(ctx, farm) {
   ctx.fillStyle = 'rgba(40,26,12,0.45)'; ctx.fillRect(0, 0, W, H);
   panel(ctx, SHOP.x, SHOP.y, SHOP.w, SHOP.h, '#fff6df');
-  text(ctx, '🛒 Village shop + artisan kitchen + orders', 64, 92, 28, '#3d2a16', 'left', '900');
+  text(ctx, '🛒 Village shop + artisan kitchen + 3-tier forge + orders', 64, 92, 27, '#3d2a16', 'left', '900');
   text(ctx, '🪙 ' + farm.coins + ' coins', 1152, 92, 23, '#b8860b', 'right', '900');
   text(ctx, '✕', 1206, 92, 26, '#8a3226', 'center', '900');
-  text(ctx, 'Seeds — 16 crops', 64, 126, 17, '#8a6a45', 'left', '900');
+  text(ctx, 'Seeds — 16 crops (H = heirloom)', 64, 126, 16, '#8a6a45', 'left', '900');
   text(ctx, 'Animals — 8 species', 356, 126, 17, '#8a6a45', 'left', '900');
   text(ctx, 'Upgrades — 16', 648, 126, 17, '#8a6a45', 'left', '900');
   text(ctx, 'Village orders — 9', 940, 126, 17, '#8a6a45', 'left', '900');
@@ -708,11 +731,11 @@ function drawShop(ctx, farm) {
   CROPS.forEach((crop, i) => {
     const p = shopSeedPos(i);
     if (i % 2 === 0) { ctx.fillStyle = 'rgba(201,168,106,0.16)';
-      rr(ctx, p.x - 4, p.y - 2, 284, 32, 8); ctx.fill(); }
+      rr(ctx, p.x - 4, p.y - 2, 284, 29, 8); ctx.fill(); }
     cropIcon(ctx, crop, p.x + 16, p.y + 13, 0.66);
     text(ctx, crop.name, p.x + 36, p.y + 7, 15, '#3d2a16', 'left', '900');
-    text(ctx, crop.days + 'd ' + crop.season + ' sells ' +
-      sellPrice(farm, crop.id) + 'c own x' + farm.seeds[crop.id],
+    text(ctx, crop.days + 'd ' + crop.season + (isHeirloom(crop) ? ' H' : '') +
+      ' sells ' + sellPrice(farm, crop.id) + 'c x' + farm.seeds[crop.id],
       p.x + 36, p.y + 22, 11, '#6a4a26', 'left', '800');
     buyButton(ctx, farm, 'buySeed' + i, seedCost(farm, crop) + 'c');
   });
@@ -726,7 +749,7 @@ function drawShop(ctx, farm) {
       p.x, p.y + 28, 12, '#6a4a26', 'left', '800');
     buyButton(ctx, farm, 'buyAnimal' + i, a.cost + 'c');
   });
-  text(ctx, 'Artisan kitchen — 6 goods', 356, 478, 16, '#8a6a45', 'left', '900');
+  text(ctx, 'Artisan kitchen — 6 goods', 356, 458, 16, '#8a6a45', 'left', '900');
   GOODS.forEach((g, i) => {
     const p = shopGoodPos(i);
     text(ctx, g.name, p.x, p.y + 6, 14, '#3d2a16', 'left', '900');
@@ -738,7 +761,7 @@ function drawShop(ctx, farm) {
   UPGRADES.forEach((u, i) => {
     const p = shopUpgradePos(i);
     if (i % 2 === 0) { ctx.fillStyle = 'rgba(201,168,106,0.16)';
-      rr(ctx, p.x - 4, p.y - 2, 284, 32, 8); ctx.fill(); }
+      rr(ctx, p.x - 4, p.y - 2, 284, 29, 8); ctx.fill(); }
     text(ctx, u.name, p.x, p.y + 7, 14.5, '#3d2a16', 'left', '900');
     text(ctx, u.blurb, p.x, p.y + 22, 11, '#6a4a26', 'left', '800');
     buyButton(ctx, farm, 'buyUpgrade' + i, farm.upgrades[u.id] ? 'Owned' : u.cost + 'c');
@@ -752,12 +775,24 @@ function drawShop(ctx, farm) {
     text(ctx, 'have x' + (farm.harvest[o.item] || 0), p.x, p.y + 47, 12, '#6a7a4a', 'left', '800');
     buyButton(ctx, farm, 'fillOrder' + i, done ? 'Filled' : 'Deliver');
   });
+  // 3-tier forge strip: owned tiers ticked, next tier buyable in order
+  ctx.fillStyle = 'rgba(138,90,51,0.14)'; rr(ctx, 60, 642, 1160, 40, 10); ctx.fill();
+  text(ctx, '🔨 Forge', 72, 662, 16, '#3d2a16', 'left', '900');
+  FORGE_TIERS.forEach((t, i) => {
+    const owned = forgeTier(farm) >= t.tier;
+    const x = 150 + i * 300;
+    ctx.fillStyle = owned ? '#4da33c' : '#c9b48a';
+    rr(ctx, x, 650, 34, 24, 8); ctx.fill();
+    text(ctx, 'T' + t.tier, x + 17, 663, 14, '#fff', 'center', '900');
+    text(ctx, t.name + (owned ? ' ✓' : '') + ' ' + t.short,
+      x + 42, 662, 13.5, owned ? '#2f6d24' : '#6a543a', 'left', '900');
+  });
+  const next = nextForgeTier(farm);
+  buyButton(ctx, farm, 'buyForge', next ? 'Build ' + next.cost + 'c' : 'Master ✓');
   text(ctx, 'Farm ledger — earned ' + farm.earned + 'c • orders filled ' +
     farm.ledger.ordersFilled + '/9 • goods crafted ' + farm.ledger.goodsCrafted +
-    ' • rotation bonuses +' + farm.ledger.rotationBonuses,
-    64, 690, 14, '#4a3418', 'left', '900');
-  text(ctx, 'Market Day 3 +50% • Rain front 6 • Festival 10',
-    1236, 690, 13, '#6a543a', 'right', '800');
+    ' • rotation +' + farm.ledger.rotationBonuses + ' • forge tier ' + forgeTier(farm) + '/3',
+    64, 695, 12.5, '#4a3418', 'left', '900');
 }
 
 function drawSummary(ctx, farm) {
