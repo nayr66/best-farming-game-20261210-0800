@@ -1,7 +1,7 @@
 // Sunpatch Hollow — farm state and rules: plots, crops, animals,
 // money, energy, weather, calendar and the end-of-day loop.
 import { CROPS, ANIMALS, UPGRADES, ORDERS, GOODS, SEASONS, DAYS_PER_SEASON,
-         WEATHERS, CALENDAR_EVENTS, GOAL_COINS, START_COINS,
+         WEATHERS, CALENDAR_EVENTS, GROWTH_STAGES, GOAL_COINS, START_COINS,
          START_ENERGY } from './config.js';
 
 export const COLS = 8;
@@ -29,6 +29,7 @@ export function newFarm() {
         col: c, row: r,
         state: r >= 3 ? 'locked' : 'grass', // grass | tilled | growing | locked
         crop: null, age: 0, watered: false, bounce: 0,
+        lastCrop: null, rotated: false, // crop rotation memory per plot
       });
     }
   }
@@ -42,6 +43,9 @@ export function newFarm() {
     animals: Object.fromEntries(ANIMALS.map((a) => [a.id, a.id === 'chicken' ? 2 : a.id === 'duck' ? 1 : 0])),
     upgrades: Object.fromEntries(UPGRADES.map((u) => [u.id, false])),
     ordersDone: Object.fromEntries(ORDERS.map((o) => [o.id, false])),
+    // Farm ledger counters, shown on the calendar panel and in the shop.
+    ledger: { goodsCrafted: 0, ordersFilled: 0, cropsHarvested: 0,
+              rotationBonuses: 0 },
     selectedSeed: 0, tool: 'hoe',
     farmer: { x: 330, y: 470, dir: 1, walk: 0, swing: 0, targetX: null, targetY: null },
     message: 'Click a grass plot to till it, then plant your seeds!',
@@ -51,6 +55,17 @@ export function newFarm() {
 }
 
 export function cropById(id) { return CROPS.find((c) => c.id === id); }
+
+// Five growth stages: Seed -> Sprout -> Growing -> Budding -> Ripe,
+// spread evenly over the crop's grow time.
+export function stageOf(plot) {
+  const crop = cropById(plot.crop);
+  if (!crop || plot.age <= 0) return 0;
+  if (plot.age >= crop.days) return GROWTH_STAGES.length - 1;
+  return Math.min(GROWTH_STAGES.length - 2,
+    1 + Math.floor((plot.age / crop.days) * (GROWTH_STAGES.length - 2)));
+}
+export function stageName(plot) { return GROWTH_STAGES[stageOf(plot)]; }
 
 // Hearty breakfast raises the daily energy cap from 20 to 28.
 export function maxEnergy(farm) {
@@ -105,9 +120,13 @@ export function workPlot(farm, plot, px, py) {
     }
     if (!spendEnergy(farm, 1)) return;
     farm.seeds[crop.id]--;
+    // Crop rotation: planting a different crop than this plot grew
+    // last time rests the soil and pays +1 yield at harvest.
+    plot.rotated = !!plot.lastCrop && plot.lastCrop !== crop.id;
     plot.state = 'growing'; plot.crop = crop.id; plot.age = 0; plot.watered = false;
     burst(farm, px, py, '#7ec850', 6);
-    farm.message = crop.name + ' planted. Click to water it.';
+    farm.message = crop.name + ' planted' +
+      (plot.rotated ? ' — rotation bonus +1 yield!' : '. Click to water it.');
     return;
   }
   if (plot.state === 'growing') {
@@ -116,8 +135,12 @@ export function workPlot(farm, plot, px, py) {
       if (!farm.upgrades.sharptools && !spendEnergy(farm, 1)) return;
       // rich compost +1; bee hive +1 more on berry/vine crops
       const yieldN = 1 + (farm.upgrades.compost ? 1 : 0) +
+        (plot.rotated ? 1 : 0) +
         (farm.upgrades.beehive && ['strawberry', 'tomato', 'grape', 'apple', 'pepper'].includes(crop.id) ? 1 : 0);
       farm.harvest[crop.id] += yieldN;
+      farm.ledger.cropsHarvested += yieldN;
+      if (plot.rotated) farm.ledger.rotationBonuses++;
+      plot.lastCrop = crop.id; plot.rotated = false;
       plot.state = 'tilled'; plot.crop = null; plot.age = 0; plot.watered = false;
       burst(farm, px, py - 10, crop.fruit, 14);
       addFloater(farm, px, py - 34, '+' + yieldN + ' ' + crop.name, '#fff7d6');
@@ -125,7 +148,7 @@ export function workPlot(farm, plot, px, py) {
       return;
     }
     if (plot.watered) {
-      farm.message = crop.name + ' is watered — it grows overnight. (' +
+      farm.message = crop.name + ' (' + stageName(plot) + ') is watered — it grows overnight. (' +
         plot.age + '/' + crop.days + ' days)';
       return;
     }
@@ -234,6 +257,7 @@ export function craftGood(farm, index) {
   }
   for (const [id, n] of Object.entries(need)) farm.harvest[id] -= n;
   farm.harvest[good.id]++;
+  farm.ledger.goodsCrafted++;
   farm.message = 'Crafted ' + good.name + ' — sells for ' +
     sellPrice(farm, good.id) + 'c.';
   addFloater(farm, 640, 150, '+1 ' + good.name, '#ffd94d');
@@ -257,6 +281,7 @@ export function fulfillOrder(farm, index) {
   }
   farm.harvest[order.item] -= order.qty;
   farm.ordersDone[order.id] = true;
+  farm.ledger.ordersFilled++;
   const reward = orderReward(farm, order);
   farm.coins += reward; farm.earned += reward;
   farm.message = 'Order filled for ' + order.buyer + ': +' + reward + ' coins!';

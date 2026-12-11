@@ -3,20 +3,26 @@
 // all 8 animal species in the pen — no locked plots, no x0 rows.
 import { CROPS, GOODS } from './config.js';
 
-function setPlot(farm, col, row, state, crop, age, watered) {
+function setPlot(farm, col, row, state, crop, age, watered, rotated) {
   const p = farm.plots.find((q) => q.col === col && q.row === row);
   p.state = state; p.crop = crop || null; p.age = age || 0; p.watered = !!watered;
+  p.rotated = !!rotated;
+  p.lastCrop = rotated ? 'turnip' : crop;
 }
 
-// Fill all 40 plots: each of the 16 crops appears, at seed / sprout /
-// growing / ripe stages, watered in a downhill pattern.
+// Fill all 40 plots: each of the 16 crops appears, across all five
+// growth stages (Seed, Sprout, Growing, Budding, Ripe), watered in a
+// downhill pattern, half of them carrying the rotation bonus.
 function plantAllTerraces(farm, offset) {
-  const stageAge = (crop, k) => [crop.days, Math.max(1, crop.days - 1), crop.days, 1][k % 4];
+  const stageAge = (crop, k) =>
+    [crop.days, Math.ceil(crop.days * 0.75), Math.ceil(crop.days / 2),
+     Math.max(1, Math.ceil(crop.days / 4)), 0][k % 5];
   let n = offset;
   for (let r = 0; r < 5; r++) {
     for (let c = 0; c < 8; c++) {
       const crop = CROPS[n % CROPS.length];
-      setPlot(farm, c, r, 'growing', crop.id, stageAge(crop, n), (c + r) % 3 === 0);
+      setPlot(farm, c, r, 'growing', crop.id, stageAge(crop, n),
+        (c + r) % 3 === 0, (c + r) % 2 === 0);
       n++;
     }
   }
@@ -43,12 +49,14 @@ export function applyShot(farm, name) {
                       'hearty', 'gates', 'beehive', 'kitchen',
                       'contracts']) farm.upgrades[id] = true;
     farm.ordersDone.o2 = true;
+    farm.ledger = { goodsCrafted: 6, ordersFilled: 1, cropsHarvested: 74,
+                    rotationBonuses: 7 };
     stockEverything(farm, 3, 1);
     plantAllTerraces(farm, 0);
     farm.farmer.x = 470; farm.farmer.y = 452; farm.farmer.dir = 1;
     farm.farmer.swing = 0.55;
     farm.selectedSeed = 3;
-    farm.message = 'Summer on the terraces — channel running downhill, festival in 2 days!';
+    farm.message = 'Summer terraces — gravity sluice running downhill, festival in 2 days!';
     if (name === 'shop') {
       farm.panel = 'shop';
       farm.message = 'Plan ahead: festival sunflowers, market-day harvests.';
@@ -68,8 +76,8 @@ export function applyShot(farm, name) {
           'Animals: +2 Cheese, +2 Truffle, +2 Milk.',
           'Animals: +2 Feather, +1 Fur.',
           'Day 19 • Summer 9/10 — Sunny.',
-          'Tomorrow: Harvest Festival',
-          '(sunflowers sell x2).',
+          'Tomorrow: Harvest Festival (sunflowers x2).',
+          'Ledger: orders 1/9 • crafted 6 • rotation +7.',
         ],
       };
       farm.message = 'Sleep well — tomorrow the festival buyers arrive.';
@@ -82,6 +90,8 @@ export function applyShot(farm, name) {
                       'waterwheel', 'greenhouse', 'kitchen',
                       'contracts']) farm.upgrades[id] = true;
     farm.ordersDone.o2 = true; farm.ordersDone.o5 = true;
+    farm.ledger = { goodsCrafted: 9, ordersFilled: 2, cropsHarvested: 118,
+                    rotationBonuses: 11 };
     stockEverything(farm, 2, 2);
     plantAllTerraces(farm, 5);
     farm.farmer.x = 560; farm.farmer.y = 470; farm.farmer.dir = 1;

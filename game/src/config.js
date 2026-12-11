@@ -1,4 +1,4 @@
-// Sunpatch Hollow — crop, animal, upgrade and calendar tables.
+// SUNPATCH HOLLOW — crop, animal, upgrade and calendar tables.
 // One clear job: the numbers and names the rest of the game reads.
 // Sixteen crops (four per season), eight animals, sixteen upgrades,
 // nine village orders, six kitchen goods and a 40-day year:
@@ -104,6 +104,9 @@ export const CALENDAR_EVENTS = {
   6: { name: 'Rain front', note: 'all plots watered free' },
   10: { name: 'Harvest Festival', note: 'sunflowers sell x2' },
 };
+
+// Five visible growth stages every crop passes through, in order.
+export const GROWTH_STAGES = ['Seed', 'Sprout', 'Growing', 'Budding', 'Ripe'];
 
 export const GOAL_COINS = 2500;
 export const START_COINS = 60;

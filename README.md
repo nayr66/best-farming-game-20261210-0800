@@ -1,24 +1,30 @@
-# Sunpatch Hollow
+# SUNPATCH HOLLOW — Terraced Artisan Farm
 
 A cozy original farming game for the make.fun best-farming-game bounty.
-Five stepped terraces fed by a spring channel and waterwheel, sixteen
-crops (four per season), eight animals, sixteen upgrades, nine village
-orders, six kitchen goods and a 40-day year of four 10-day seasons.
-Water only flows downhill: watering a plot also wets the growing plot
-on the bench below it, channel gates carry it two benches down, and
-the waterwheel wets every terrace below.
+Five stepped terraces fed by a spring gravity sluice and waterwheel,
+sixteen crops (four per season) growing through five visible stages
+(Seed, Sprout, Growing, Budding, Ripe), crop rotation that pays +1
+yield when a plot grows a different crop than last time, eight
+labelled animal species, sixteen upgrades, nine village orders, six
+artisan kitchen goods, a farm ledger tracking earnings, orders filled,
+goods crafted and rotation bonuses, and a 40-day year of four 10-day
+seasons. Water only flows downhill through the sluice gates: watering
+a plot also wets the growing plot on the bench below it, channel
+gates carry it two benches down, and the waterwheel wets every
+terrace below.
 
 ## How to play
 - Walk with WASD or the arrow keys; click anywhere to walk there.
 - Click a plot (or stand by it and press Space) to till, plant, water, then harvest.
-- Keys 1-9, 0, -, =, [, ], ; and ' choose which seed to plant; the seed
-  bar shows your inventory of all 16 crops: turnip, strawberry, carrot,
+- The 16 seed keys choose which seed to plant; the seed bar shows
+  your numbered inventory of all 16 crops: turnip, strawberry, carrot,
   lettuce, tomato, sunflower, corn, pepper, pumpkin, grape, beet, apple,
   kale, snow pea, cauliflower and cabbage, each with its own season,
   grow time and price.
-- Press B for the village shop: 16 seeds, 8 animals (chickens, ducks,
-  sheep, goats, pigs, cows, geese and rabbits, giving eggs, duck eggs,
-  wool, cheese, truffles, milk, feathers and fur), 6 kitchen goods to
+- Press B for the village shop: 16 seeds, 8 animals (hens, ducks,
+  sheep, goats, pigs, cows, geese and rabbits — labelled with live
+  counts in the pen — giving eggs, duck eggs, wool, cheese, truffles,
+  milk, feathers and fur), 6 artisan kitchen goods to
   craft from two harvest items each (berry jam, harvest soup, pumpkin
   pie, garden salad, apple cider and winter stew), 16 upgrades (new
   field rows, wide watering can, swift boots, sprinkler, seed club
@@ -28,8 +34,15 @@ the waterwheel wets every terrace below.
   named harvests for coin rewards.
 - Press N or Sleep to end the day: watered crops grow, animals produce,
   weather and calendar events roll on.
-- Plan around the calendar: Market Day pays +50%, the rain front waters
-  everything free, and Harvest Festival doubles sunflower prices.
+- Plan around the calendar panel, which names the next five days in
+  full: Market Day pays +50%, the rain front waters everything free,
+  and Harvest Festival doubles sunflower prices. The farm ledger
+  under it tracks earned coins, orders filled, goods crafted, crops
+  harvested and rotation bonuses.
+- Every crop passes five growth stages — Seed, Sprout, Growing,
+  Budding, Ripe — named in the on-screen legend. Rotate crops: a plot
+  planted with a different crop than it grew last time carries an
+  R +1 badge and yields one extra at harvest.
 - In-season crops sell for +25% (every crop, with the glass
   greenhouse). Kitchen goods sell +50% with the farm kitchen, and
   village orders pay +50% with the contracts board.
